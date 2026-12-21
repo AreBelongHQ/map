@@ -58,6 +58,24 @@ The command prints JSON without fetching assets or writing files. For example, t
 - `capturedComponents` counts each matching component once per package. `capturedMeshPlacements` counts only meshes from that package. An ordinary mesh counts once and an empty instance group counts zero. `capturedMaterialSlots` counts each matching slot, including repeats. Avoid adding placement counts across material bindings.
 - A file with no direct references can still be required by a material, native code or another asset. This report covers the two JSON documents only. Check the game before replacing or removing anything.
 
+### Compare an instanced scenery replacement
+
+Use [scenery.py](scenery.py) to prepare a reversible art review outside the checkout. It reads the validated capture and selects nonempty hierarchical instance groups with collision off, a static mesh and a single material slot.
+
+```sh
+python -I -B scenery.py --template AreBelongMOBA/MossOutcropV38 --output ../proposal.json
+```
+
+Edit the proposal. Keep only groups you intend to change. A new `mesh` or `material` affects the **whole group**. To adjust just one instance, keep those references and set `scales` to a table such as `{"i00002": [1.6, 1.7, 0.8]}`. Each row gives the absolute local XYZ scale for that captured index. Look up the original under the owner's named component in `ashlar/scene.json`. Positions and rotations stay fixed.
+
+Use full Unreal keys for meshes (`SM_`) and materials (`M_` or `MI_`). For unregistered art, include a new folder under `packages` using the registry's CID and file hash format. Keep all proposals and plans outside the repository. Use a fresh output name each time.
+
+```sh
+python -I -B scenery.py --plan ../proposal.json --output ../comparison.json
+```
+
+The plan includes original and proposed bindings, changed scales in both directions and both sets of package records. Map, scene, registry and instance digests use sorted, compact JSON. A new capture requires a fresh proposal. The tool neither fetches assets nor changes the game. Check actual asset bytes, material slots, terrain, shadows and visibility on both sides before coordinating an engine trial. Verify the original groups and every ordered transform before applying a plan or rolling it back.
+
 ## Editing units
 
 World units are centimeters. X points up and Y points right on the overview. Rotations use pitch, yaw, roll in degrees. Scale is a three-axis visual value. Collision, selection and attack range are separate gameplay settings. The core origin is its capsule center above ground. The art sits at the capsule foot. Tower yaw offsets the lane-facing shell. Scale applies across all standing damage states. Changing the visual scale never resizes the collision body.
