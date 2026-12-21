@@ -1,0 +1,247 @@
+"""Render the authored XY positions without Unreal, network access or dependencies.
+
+    python -I -B map/preview.py path/to/empty/output
+
+Open ashlar.svg and classic.svg in a browser. Hover markers for IDs and cm.
+The overview uses a shared world scale. Camp details enlarge that same XY
+projection. The plate does not infer terrain, navigation, sight or lane paths.
+"""
+import argparse
+from html import escape
+import json
+import math
+from pathlib import Path
+import runpy
+
+ROOT = Path(__file__).resolve().parent
+SCALE = .024
+TEAM = {"ember": "#ff9063", "azure": "#6ed5ff"}
+INK, PAPER, MUTED = "#0c1a24", "#f4f3e9", "#a1b8c2"
+LEAF, CAMP, GOLD = "#63c69e", "#d8adff", "#ffd77e"
+
+
+def project(pos):
+    return 560 + SCALE * pos[1], 610 - SCALE * pos[0]
+
+
+def world(origin, yaw, offset, scale=(1, 1, 1)):
+    # Unreal yaw rotates +X toward +Y. A sanctuary seat uses no scale.
+    angle = math.radians(yaw)
+    c, s = math.cos(angle), math.sin(angle)
+    x, y, z = (v * factor for v, factor in zip(offset, scale))
+    return origin[0] + c*x - s*y, origin[1] + s*x + c*y, origin[2] + z
+
+
+def text(x, y, value, size=16, color=PAPER, weight=500, anchor="start", spacing=0):
+    return (f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" font-weight="{weight}" '
+            f'text-anchor="{anchor}" letter-spacing="{spacing}">{escape(str(value))}</text>')
+
+
+def line(x, y, u, v, color="#304753", width=1):
+    return f'<path d="M{x:.3f} {y:.3f} L{u:.3f} {v:.3f}" stroke="{color}" stroke-width="{width}"/>'
+
+
+def mark(icon, point, color, label="", size=1, position=None):
+    x, y = point
+    title = ""
+    if label:
+        if position is not None:
+            label += "   •   " + ", ".join(f"{k:.2f}" for k in position) + " cm"
+        title = f"<title>{escape(label)}</title>"
+    return (f'<g transform="translate({x:.4f} {y:.4f}) scale({size:.4f})" color="{color}">'
+            f'{title}<use href="#{icon}"/></g>')
+
+
+def place(icon, pos, color, label, size=1):
+    return mark(icon, project(pos), color, label, size, pos)
+
+
+HEADER = """<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1170" viewBox="0 0 1540 1170"
+ font-family="Segoe UI, Arial, sans-serif" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+ <linearGradient id="sea" x1="0" y1="1" x2="1" y2="0">
+  <stop stop-color="#39292a"/><stop offset=".28" stop-color="#102430"/>
+  <stop offset=".7" stop-color="#102430"/><stop offset="1" stop-color="#0f384d"/>
+ </linearGradient>
+ <pattern id="grid" x="560" y="610" width="24" height="24" patternUnits="userSpaceOnUse">
+  <circle cx="1" cy="1" r=".9" fill="#38505c"/>
+ </pattern>
+ <g id="tree" stroke="#0a2526" stroke-width="1.2">
+  <path d="M0 -7 5 -3 6 2 2 6 -3 5 -6 1 -5 -4Z" fill="#28725f"/>
+  <path d="M-4 0 -2 -4 2 -4 4 -2 1 0 -1 3 Z" fill="currentColor" stroke="none"/>
+ </g>
+ <g id="tower" stroke="currentColor" stroke-width="2">
+  <circle r="13" fill="#10202d"/>
+  <path d="M-6 -7H-3V-4H-1V-7H1V-4H3V-7H6V-1L4 1 6 7H-6L-4 1 -6 -1Z"
+        stroke="none" fill="currentColor"/>
+  <path d="M0 4v3" stroke="#10202d" stroke-width="2"/>
+ </g>
+ <g id="core" stroke="currentColor" fill="#10202d">
+  <path d="M-9 -18 H9 L18 -9 V9 L9 18 H-9 L-18 9 V-9Z" stroke-width="2"/>
+  <path d="M0 -13 10 0 0 13 -10 0Z" fill="currentColor"/>
+  <path d="M0 -7 5 0 0 7 -5 0Z" stroke="none"/>
+ </g>
+ <g id="start" fill="#10202d" stroke="currentColor" stroke-width="2.2">
+  <path d="M-10 -8 Q-5 -8 0 -12 Q5 -8 10 -8 V0 Q10 8 0 13 Q-10 8 -10 0Z"/>
+  <path d="M-4 0H4 M0 -4V4"/>
+ </g>
+ <circle id="seat" r="2.6" fill="currentColor" stroke="#091620" stroke-width=".8"/>
+ <rect id="melee" x="-7" y="-7" width="14" height="14" rx="2" fill="currentColor" stroke="#0a1822" stroke-width="2"/>
+ <path id="ranged" d="M0 -8 8 0 0 8 -8 0Z" fill="#0e1b25" stroke="currentColor" stroke-width="2.5"/>
+ <circle id="gate" r="3.2" fill="#0e1b25" stroke="currentColor" stroke-width="1.8"/>
+ <g id="guardian" stroke="currentColor" stroke-width="2">
+  <circle r="19" fill="#2a2628"/>
+  <path d="M-12 -10 -8 -6 0 -8 8 -6 12 -10 10 1 6 4 3 10H-3L-6 4 -10 1Z" fill="currentColor"/>
+  <path d="M-6 -1 -3 1 M6 -1 3 1" stroke="#292327" stroke-width="3"/>
+ </g>
+ <path id="leader" d="M0 -4 4 0 0 4 -4 0Z" fill="currentColor" stroke="#150f23" stroke-width="1"/>
+ <circle id="flank" r="2.7" fill="currentColor" stroke="#150f23" stroke-width="1"/>
+ <path id="prop" d="M0 -4V4M-4 0H4" stroke="currentColor" stroke-width="1.8"/>
+</defs>
+<rect width="1540" height="1170" fill="#0a151e"/>
+<rect x="56" y="106" width="1008" height="1008" rx="14" fill="url(#sea)" stroke="#445e6e"/>
+<rect x="56" y="106" width="1008" height="1008" rx="14" fill="url(#grid)"/>
+"""
+
+
+def board(out, doc):
+    title = doc["mapId"].title()
+    out += [text(55, 37, "AREBELONG    /    ARENA ATLAS", 14, GOLD, 700, spacing=2.5),
+            text(54, 81, title, 39, weight=700),
+            text(1064, 74, f"PLACEMENT STUDY     /     REV. {doc['revision']:02}", 15, MUTED, 600, "end", 1.5)]
+    for value in range(-200, 201, 50):
+        x, y = project((100 * value, 100 * value))
+        color = "#537181" if value == 0 else "#273f4c"
+        out += [line(x, 106, x, 1114, color), line(56, y, 1064, y, color),
+                text(x, 1138, value, 13, MUTED, 500, "middle"), text(43, y+5, value, 13, MUTED, 500, "end")]
+    out += [text(86, 160, "+X", 14, PAPER, 700, "middle"), text(145, 207, "+Y", 14, PAPER, 700),
+            '<path d="M86 171V202H135 M82 176L86 171 90 176 M130 198L135 202 130 206" fill="none" stroke="#cddde0" stroke-width="2"/>',
+            text(1036, 1058, "50 m", 15, PAPER, 600, "end"),
+            '<path d="M916 1070V1077H1036V1070 M976 1072V1077" fill="none" stroke="#d3e6ec" stroke-width="2"/>',
+            text(1095, 37, "FIELD KEY", 14, GOLD, 700, spacing=2.5),
+            text(1095, 76, "Ember", 24, TEAM["ember"], 700),
+            text(1210, 76, "Azure", 24, TEAM["azure"], 700), line(1096, 106, 1490, 106)]
+
+
+def draw_objects(out, doc):
+    objects = doc["objects"]
+    for key, obj in sorted(objects.items()):
+        tf = obj["transform"]
+        p = tf["positionCm"]
+        if obj["script"] == "tree.break":
+            out.append(place("tree", p, LEAF, key, max(.7, min(1.4, tf["scale"][0]))))
+    for key, prop in sorted(doc["environment"].get("props", {}).items()):
+        out.append(place("prop", prop["transform"]["positionCm"], PAPER, key))
+    for key, gate in sorted(doc["gates"].items()):
+        color = TEAM[gate["team"]]
+        positions = [objects[key + "." + k]["transform"]["positionCm"] for k in ("melee", "ranged")]
+        out.append(line(*project(positions[0]), *project(positions[1]), color, 1.4))
+        out.append(place("gate", gate["centerCm"], PAPER, key + " gate"))
+        for form, pos in zip(("melee", "ranged"), positions):
+            out.append(place(form, pos, color, key + "." + form))
+    for key, obj in sorted(objects.items()):
+        tf = obj["transform"]
+        p = tf["positionCm"]
+        if obj["script"] == "tower.faceLane":
+            out.append(place("tower", p, TEAM[doc["gates"][obj["gate"]]["team"]], key))
+        elif obj["script"] == "core.siege":
+            out.append(place("core", p, TEAM[obj["team"]], key))
+        elif obj["script"] == "guardian.lair":
+            out.append(place("guardian", p, GOLD, key))
+        elif obj["script"] == "sanctuary.guard":
+            color = TEAM[obj["team"]]
+            out.append(place("start", p, color, key, .85))
+            for seat, delta in sorted(obj["seats"].items()):
+                out.append(place("seat", world(p, tf["rotationDeg"][1], delta), color, key + " seat " + seat))
+
+
+def arrival_detail(out, doc):
+    """Use spare space on the two-camp sheet for protected arrival formations."""
+    out += [line(1096, 720, 1490, 720), text(1096, 754, "PLAYER ARRIVALS", 14, GOLD, 700, spacing=2)]
+    for i, team in enumerate(TEAM):
+        x, y = 1183 + i*206, 838
+        obj = doc["objects"][team + ".sanctuary"]
+        tf = obj["transform"]
+        p = tf["positionCm"]
+        out += [f'<circle cx="{x}" cy="{y}" r="68" fill="#122531" stroke="#364c56"/>',
+                line(x-64, y, x+64, y), line(x, y-64, x, y+64),
+                mark("start", (x, y), TEAM[team]),
+                text(x, 928, team.title(), 16, TEAM[team], 650, "middle")]
+        for seat, delta in sorted(obj["seats"].items()):
+            q = world(p, tf["rotationDeg"][1], delta)
+            pos = (x + .085*(q[1]-p[1]), y - .085*(q[0]-p[0]))
+            out += [mark("seat", pos, TEAM[team], team + " seat " + seat, 3.7, q),
+                    text(pos[0], pos[1]+4, seat, 11, INK, 700, "middle")]
+
+
+def legend(out, doc):
+    symbols = [("core", "Core", PAPER), ("start", "Protected start", PAPER),
+               ("tower", "Tower", PAPER), ("seat", "Player seat", PAPER),
+               ("melee", "Melee barracks", PAPER), ("ranged", "Ranged barracks", PAPER),
+               ("gate", "Gate center", PAPER), ("tree", "Tree", LEAF),
+               ("guardian", "Guardian", GOLD), ("prop", "Scenery prop", PAPER)]
+    for i, (icon, label, color) in enumerate(symbols):
+        x, y = 1114 + 195 * (i % 2), 146 + 44 * (i // 2)
+        size = {"core": .72, "guardian": .73, "gate": 1.6, "seat": 1.9, "tree": 1.75}.get(icon, 1)
+        out += [mark(icon, (x, y), color, size=size), text(x+23, y+6, label, 16)]
+    out += [line(1096, 360, 1490, 360), text(1096, 396, "JUNGLE CAMPS", 14, CAMP, 700, spacing=2),
+            mark("leader", (1103, 428), GOLD, size=1.8), text(1120, 434, "Leader", 16),
+            mark("flank", (1213, 428), CAMP, size=1.8), text(1229, 434, "Flankers", 16),
+            text(1096, 465, "Dashed ring shows leash distance.", 15, MUTED)]
+    for index, camp in enumerate(sorted(doc["camps"], key=lambda c: c["actor"]), 1):
+        p = camp["positionCm"]
+        x, y = project(p)
+        r = camp["leashCm"] * SCALE
+        name = camp["id"].replace("-", " ").title()
+        row = 536 + (index - 1)*116
+        out += [f'<circle cx="{x}" cy="{y}" r="{r}" fill="#c698ff" fill-opacity=".065" stroke="{CAMP}" stroke-opacity=".76" stroke-dasharray="4 5"/>',
+                text(x, y-13, f"{index:02}", 13, CAMP, 700, "middle"),
+                f'<circle cx="1141" cy="{row}" r="44" fill="#162335" stroke="#364358"/>',
+                line(1106, row, 1176, row), line(1141, row-35, 1141, row+35),
+                text(1205, row-15, f"{index:02}", 16, CAMP, 700),
+                text(1239, row-15, name, 19, PAPER, 650),
+                text(1205, row+11, f"{camp['respawnSeconds']:g} s respawn    /    {camp['leashCm']/100:g} m leash", 15, MUTED),
+                text(1205, row+34, f"X {p[0]/100:+g} m    Y {p[1]/100:+g} m", 15, MUTED)]
+        points = [(m, world(p, camp["yawDeg"], m["positionCm"], camp["scale"])) for m in camp["members"]]
+        zoom = 35 / max(math.dist(v[:2], p[:2]) for _, v in points)
+        for m, v in points:
+            symbol, color = ("leader", GOLD) if m["index"] == 0 else ("flank", CAMP)
+            label = f"{name} • {m['slotId']} • {m['unitType']}"
+            inset = (1141 + (v[1]-p[1])*zoom, row - (v[0]-p[0])*zoom)
+            out += [place(symbol, v, color, label), mark(symbol, inset, color, label, 1.9, v)]
+    if len(doc["camps"]) == 2:
+        arrival_detail(out, doc)
+    out += [line(1096, 950, 1490, 950), text(1096, 990, "MAP GUIDE", 14, GOLD, 700, spacing=2),
+            text(1096, 1023, "Axes in meters. Hover for exact centers.", 16, MUTED),
+            text(1096, 1050, "Details are enlarged independently.", 16, MUTED),
+            text(1096, 1077, "Icon sizes are symbolic.", 16, MUTED),
+            text(1096, 1104, "Terrain and paths are omitted.", 16, MUTED)]
+
+
+def render(doc):
+    out = [HEADER, "<title>AreBelong • " + escape(doc["mapId"].title()) + " placement study</title>"]
+    board(out, doc)
+    draw_objects(out, doc)
+    legend(out, doc)
+    return "\n".join([*out, "</svg>", ""])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="New or empty directory outside the map repository")
+    dest = parser.parse_args().output.resolve()
+    if dest.is_relative_to(ROOT) or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
+        parser.error("Choose a new or empty directory outside the map repository.")
+    api = runpy.run_path(str(ROOT / "validate.py"))
+    api["validate"](ROOT)
+    images = {name: render(json.loads((ROOT / name / "map.json").read_bytes())) for name in api["BASE"]}
+    dest.mkdir(parents=True, exist_ok=True)
+    for name, image in images.items():
+        path = dest / (name + ".svg")
+        with path.open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(image)
+        print(path)
+
+
+if __name__ == "__main__":
+    main()

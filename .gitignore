@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.env*
+*.uasset
+*.umap
+*.mp4
+*.mkv
+*.zip
+*.glb
+*.fbx
+*.blend*
+*.png
+*.jpg
+preview/
+local/
