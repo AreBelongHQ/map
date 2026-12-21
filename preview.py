@@ -3,6 +3,7 @@
     python -I -B map/preview.py path/to/empty/output
     python -I -B map/preview.py --check-homes path/to/observed.json
     python -I -B map/preview.py --check-camp-pairs
+    python -I -B map/preview.py --inspect-tree tree.001
 
 Open ashlar.svg, crossing.svg, sides.svg, camps.svg, bases.svg, towers.svg and guardian.svg
 in a browser. Hover markers for IDs and cm.
@@ -983,6 +984,56 @@ def guardian(doc, actors):
     return "\n".join([*out, "</svg>", ""])
 
 
+def tree_report(doc, actors, homes, query):
+    """Compare authored tree approaches, matching opposite pivots in XY only."""
+    trees = {k: v for k, v in doc["objects"].items() if v["script"] == "tree.break"}
+    selected = next((k for k, v in trees.items() if query in (k, v["actor"])), None)
+    if selected is None:
+        raise ValueError("Unknown tree. Use a tree.break ID or actor name, e.g. tree.001 or ArenaTree_1.")
+    points = {k: v["transform"]["positionCm"] for k, v in trees.items()}
+    by_xy = {(x, y): k for k, (x, y, _) in points.items()}
+    if len(by_xy) != len(points):
+        raise ValueError("Duplicate tree XY positions. Check the captured actors before pairing.")
+    peers = {k: by_xy[-x, -y] for (x, y), k in by_xy.items() if (x or y) and (-x, -y) in by_xy}
+    unpaired = sorted(points.keys() - peers.keys())
+    scenery = {}
+    for actor, record in actors.items():
+        for c in record["components"]:
+            mesh = c["mesh"].split(".")[-1]
+            if c["collision"] != "NO_COLLISION" or mesh not in (
+                    "SM_HornbeamWhole", "SM_FirWhole", "Oak_Tripo", "Pine_Trellis"):
+                continue
+            for slot, t in c.get("instances", {}).items():
+                label = f"{actor}.{c['name']}.{slot} ({mesh})"
+                scenery[label] = instance_point(c, t["positionCm"])
+    camps = {c["id"]: c["positionCm"] for c in doc["camps"]}
+    slots = {k: v["positionCm"] for k, v in homes["poses"].items()}
+    props = {k: v["transform"]["positionCm"] for k, v in doc["environment"]["props"].items()}
+
+    def xyz(p):
+        return f"({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f})"
+
+    lines = [f"{len(points)} tree.break records | {len(peers)//2} XY half-turn pairs | "
+             f"Unpaired {', '.join(unpaired) or 'none'}",
+             f"{len(scenery)} captured NO_COLLISION tree instances | XY distances and XYZ positions in cm"]
+    for key in (selected, peers[selected]) if selected in peers else (selected,):
+        origin = points[key]
+        lines.append(f"\n{key} / {trees[key]['actor']}  {xyz(origin)}")
+        parts = actors[trees[key]["actor"]]["components"]
+        for part in parts:
+            mesh = part["mesh"].split(".")[-1]
+            if mesh in ("SM_HornbeamCrown", "SM_FirCrown"):
+                lines.append(f"  Crown art  {mesh}")
+        for label, group, count in (("Tree", points, 2), ("Scenery", scenery, 2), ("Prop", props, 1),
+                                    ("Camp", camps, 1), ("Slot home", slots, 1)):
+            nearest = sorted((math.dist(origin[:2], p[:2]), name) for name, p in group.items()
+                             if group is not points or name != key)[:count]
+            for cm, name in nearest:
+                lines.append(f"  {label:<9} {cm:8.2f}  {xyz(group[name]):>31}  {name}")
+    lines.append("\nPivots only. Check visibility, selection and movement before and after felling in play.")
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -990,6 +1041,7 @@ def main():
     mode.add_argument("--check-homes", type=Path, metavar="FILE", help="Check observed world poses without writing files")
     mode.add_argument("--check-camp-pairs", action="store_true",
                       help="Compare opposite camp formations without writing files")
+    mode.add_argument("--inspect-tree", metavar="ID", help="Inspect a tree and its opposite without writing files")
     args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
     try:
@@ -1016,10 +1068,17 @@ def main():
         print(f"All {len(homes['poses'])} {sample['phase']} poses are within 1 cm and 1 degree of home.")
         return
 
+    actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
+    if args.inspect_tree is not None:
+        try:
+            print(tree_report(doc, actors, homes, args.inspect_tree))
+        except ValueError as error:
+            parser.error(str(error))
+        return
+
     dest = args.output.resolve()
     if dest.is_relative_to(ROOT) or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
         parser.error("Choose a new or empty directory outside the map repository.")
-    actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
     images = {"ashlar": render(doc), "crossing": crossing(doc, actors),
               "sides": sides(doc, actors), "camps": clearings(doc, actors), "bases": bases(doc),
               "towers": towers(doc), "guardian": guardian(doc, actors)}

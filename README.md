@@ -50,6 +50,10 @@ Use objects such as ember.core, azure.mid.outer and ember.bottom.ranged. Lane 0 
 
 Each camp has a position, facing, leash, respawn time and relic. Members define a stable index, role, unit type, local position, local yaw, home rule, model and motion binding. The camp rotates its formation without scaling it. Spawn position is also home. Keep clearance for the large leader and smaller flankers.
 
+### Inspect a breakable tree
+
+Run `python -I -B preview.py --inspect-tree tree.001` to inspect a tree by ID or actor name (`ArenaTree_1`) without writing files. The report pairs exact opposite XY positions and lists unpaired records. The report identifies the captured crown art separately from the collision proxy. Compare distances to nearby breakable trees, captured noncolliding tree instances, editable props, camp anchors and slot homes. The nearest slot home may belong to a different camp from the nearest anchor. Measurements use horizontal distances and world XYZ in cm. Check which trees are visible and selectable in play, then test routes before and after felling.
+
 ### Compare opposite camps
 
 Run `python -I -B preview.py --check-camp-pairs` to compare Moss with Shale and Cinder with Heather without writing files. After validation, the check rotates the first camp of each pair 180° around the map center. It compares world XYZ and facing for the anchors and matching slots, plus scale, unit type, index, role, leash and respawn time. Exit 0 means aligned, 1 reports differences in a valid map and 2 indicates invalid input. Art, biomes and rewards intentionally vary. Test visibility, routes and balance in play.
