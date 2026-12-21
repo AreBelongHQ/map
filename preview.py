@@ -378,6 +378,15 @@ def river_props(env, actors, corners):
     return out, bottom + 30
 
 
+def deck_gap(p, deck):
+    """Signed XY distance to the rectangular v47 deck footprint, in cm."""
+    dx, dy = (a-b for a, b in zip(p[:2], deck["positionCm"][:2]))
+    x, y, _ = world((0, 0, 0), -deck["rotationDeg"][1], (dx, dy, 0))
+    u = abs(x) - 50 * abs(deck["scale"][0])
+    v = abs(y) - 50 * abs(deck["scale"][1])
+    return math.hypot(max(0, u), max(0, v)) + min(0, max(u, v))
+
+
 def crossing(doc, actors):
     """Plan view of the four bank groups. Sizes show inputs, not traced geometry."""
     env = doc["environment"]
@@ -419,9 +428,14 @@ def crossing(doc, actors):
             text(115, 806, "EMBER", 18, TEAM["ember"], 700, "middle", 2),
             text(765, 151, "AZURE", 18, TEAM["azure"], 700, "middle", 2),
             text(cx, cy + 6, f"{2*hx/100:g} × {2*hy/100:g} m", 17, PAPER, 700, "middle")]
-    table = [text(880, 36, "MIRRORED SHELVES    /    CM", 14, GOLD, 700, spacing=2)]
-    columns = (910, 1004, 1100, 1180, 1250)
-    for x, label in zip(columns, ("ID", "Along", "Across", "Rock R", "Leaf")):
+    table = ['<style>.shelf .link{opacity:0;pointer-events:none}'
+             '.shelf:hover .link,.shelf:focus .link{opacity:1}'
+             'svg:has(.shelf:hover) .shelf:focus:not(:hover) .link{opacity:0}'
+             '.shelf:hover .row,.shelf:focus .row{fill:#224651;stroke:#ffd77e}'
+             '.shelf:focus{outline:none}</style>',
+             text(880, 36, "MIRRORED SHELVES    /    CM", 14, GOLD, 700, spacing=2)]
+    columns = (905, 980, 1056, 1127, 1183, 1250)
+    for x, label in zip(columns, ("ID", "Along", "Across", "Rock R", "Rise", "Leaf")):
         table.append(text(x, 79, label, 15, MUTED, 600, "end"))
     blooms = []
     for i, (key, bed) in enumerate(sorted(env["riverBeds"].items())):
@@ -429,18 +443,28 @@ def crossing(doc, actors):
         number = key.split(".")[-1]
         # CalderaBanks uses the fixed midlane diagonal and a bloom threshold of 150 cm.
         tint = "#ff8694" if leaves > 150 else LEAF if leaves else "#b2adbd"
-        for x, value in zip(columns, (number, f"{s:g}", f"{t:g}", f"{r:g}", f"{leaves:g}")):
-            table.append(text(x, 117+31*i, value, 16, tint if x == 910 else PAPER, 600, "end"))
-        for sign in (-1, 1):
-            for side in (-1, 1):
-                p = world((0, 0, 0), 45, (s*sign, t*side, 0))
-                glyph = f'<circle r="{r*zoom:.2f}" fill="#837e92" stroke="#ccc5d3"/>'
-                if leaves:
-                    glyph += (f'<circle r="{leaves*zoom:.2f}" stroke="#72dfb9" '
-                              'fill="#176c54" fill-opacity=".72"/>')
-                if leaves > 150:
-                    blooms.append(point(p, key, '<circle r="6" fill="#ff8694" stroke="#481e2a"/>'))
-                out.append(point(p, f"{key}   •   rise {h:g} cm", glyph))
+        copies = [world((0, 0, 0), 45, (s*sign, t*side, 0))
+                  for sign in (-1, 1) for side in (-1, 1)]
+        gap = min(deck_gap(p, deck) for p in copies) - r
+        detail = f"{key}    /    Minimum rock circle gap to deck    {gap:+.1f} cm"
+        tip = escape(f"{detail}. Rise {h:g} cm. Four input circles, before terrain sampling.")
+        table += [f'<g class="shelf" tabindex="0" aria-label="{tip}"><title>{tip}</title>',
+                  f'<rect class="row" x="872" y="{95+31*i}" width="390" height="30" rx="5" fill="transparent"/>']
+        for x, value in zip(columns, (number, f"{s:g}", f"{t:g}", f"{r:g}", f"{h:g}", f"{leaves:g}")):
+            table.append(text(x, 117+31*i, value, 16, tint if x == columns[0] else PAPER, 600, "end"))
+        table.append('<g class="link" aria-hidden="true">')
+        for p in copies:
+            glyph = f'<circle r="{r*zoom:.2f}" fill="#837e92" stroke="#ccc5d3"/>'
+            if leaves:
+                glyph += (f'<circle r="{leaves*zoom:.2f}" stroke="#72dfb9" '
+                          'fill="#176c54" fill-opacity=".72"/>')
+            if leaves > 150:
+                blooms.append(point(p, key, '<circle r="6" fill="#ff8694" stroke="#481e2a"/>'))
+            out.append(point(p, f"{key}   •   rise {h:g} cm", glyph))
+            x, y = xy(p)
+            table.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{r*zoom:.2f}" '
+                         'stroke="#ffd77e" stroke-width="3" fill="#563421" fill-opacity=".65"/>')
+        table += [text(251, 880, detail, 16, GOLD, 600), '</g></g>']
     out.extend(blooms)
     table += [line(880, 392, 1260, 392),
               text(880, 430, "BRIDGE LANTERNS    /    XYZ SCALE", 14, GOLD, 700, spacing=1.5)]
@@ -460,7 +484,7 @@ def crossing(doc, actors):
             out.append(point(p, key, '<path d="M-7 0H7 M0 -7V7" stroke="white" stroke-width="3"/>'))
             count += 1
     out += ['</g>', *table, line(880, 592, 1260, 592),
-            text(880, 630, "FIELD KEY", 14, GOLD, 700, spacing=2),
+            text(880, 630, "HOVER OR TAB THROUGH SHELF ROWS", 14, GOLD, 700, spacing=1),
             text(880, 668, "Grey discs show the rock radius.", 16, "#ccc5d3"),
             text(880, 699, "Green rings show the leaf parameter.", 16, LEAF),
             text(880, 730, "Pink centers indicate flowers.", 16, "#ff8694"),
