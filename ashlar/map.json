@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 25,
+  "revision": 26,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -192,8 +192,8 @@
       "gate": "ember.bottom",
       "transform": {
         "positionCm": [-14500.0, 10300.0, 0],
-        "rotationDeg": [0, 0, 0],
-        "scale": [0.5509433962264151, 0.5509433962264151, 0.4027027027027027]
+        "rotationDeg": [0, 12.91, 0],
+        "scale": [0.5, 0.5, 0.387]
       },
       "materials": [
         "/Game/AreBelongMOBA/WatchtowersV18/M_WatchAshlar.M_WatchAshlar",
@@ -472,8 +472,8 @@
       "gate": "azure.top",
       "transform": {
         "positionCm": [14500.0, -10300.0, 0],
-        "rotationDeg": [0, 0, 0],
-        "scale": [0.5509433962264151, 0.5509433962264151, 0.4027027027027027]
+        "rotationDeg": [0, 12.91, 0],
+        "scale": [0.5, 0.5, 0.387]
       },
       "materials": [
         "/Game/AreBelongMOBA/WatchtowersV18/M_WatchAshlar.M_WatchAshlar",

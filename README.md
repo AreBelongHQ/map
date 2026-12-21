@@ -25,6 +25,7 @@ Open the generated SVGs in a browser. Use a new output directory for repeat prev
 - `camps.svg` aligns all four formations to face up. Compare selection circles and slot headings with the leash and nearby scenery. The camp members follow their parent transform. Nearby scenery stays in world coordinates.
 - `bases.svg` aligns both bases toward mid. Compare gate separation, seat spacing and distances between defenses using XY centers. Check each core against the midpoint between sanctuary and mid gate. Its circle shows collision independently of art scale. Hover over an opening for clearance on each side or the last column for outer tower coordinates.
 - `towers.svg` rotates Azure half a turn over Ember to compare tower centers, spacing, visual scale and yaw offsets. Top pairs with bottom in this view. Opposing outer tower distances use the original positions on each named lane. Hover over a row for world coordinates or a gap for signed XY differences. Verify facing and attack coverage in play.
+- `lanes.svg` follows all three roads between gates. Hover over a tower or tab to it to link its range circle to the straightened road and see where the enemy enters range.
 - `camp-homes.json` gives the expected world position and facing for every camp slot.
 
 Confirm terrain contact, visibility and paths in play.
@@ -64,6 +65,17 @@ World units are centimeters. X points up and Y points right on the overview. Rot
 Use objects such as ember.core, azure.mid.outer and ember.bottom.ranged. Lane 0 is mid, 1 is bottom and 2 is top. Each gate has one shared lane center and separate melee and ranged transforms. The ranged partner is spawned by the server, so it has no baked actor name. Its XY and facing are authored. Both partners project to the ground. Each sanctuary supplies five local seat offsets from its protected center. The old level PlayerStart is not the five-player formation.
 
 Each camp has a position, facing, leash, respawn time and relic. Members define a stable index, role, unit type, local position, local yaw, home rule, model and motion binding. The camp rotates its formation without scaling it. Spawn position is also home. Keep clearance for the large leader and smaller flankers.
+
+### Compare the return to tower range
+
+Run `python -I -B preview.py --lane-coverage` for the measurements behind `lanes.svg`. The three horizontal profiles use one scale with Ember on the left. Top and bottom exchange roles on the opposite team.
+
+- Each tower covers the portions of the road within 1,400 cm of its center in XY. The preview clips every segment to that circle, including bends. `spansCm` lists closed intervals measured along the road from the Ember gate.
+- `entryXYCm` is the first point reached from the enemy gate. `facingDeg` includes the visual yaw offset. `turnToEntryDeg` is the additional signed turn that would face the entry point. A positive turn rotates +X toward +Y. Turning or scaling the art leaves the range circle fixed.
+- `outerGapCm` follows the road between opposing outer range edges. `retreatSeconds` runs from the halfway point of the road to each side's outer range at 650 cm/s. The midpoint is a fixed comparison point. Actual creep contact depends on movement and combat.
+- `outerRangeGapsCm` measures straight from each outer range circle to the Tidepost offer circle. Negative values indicate overlap in plan view. Check offer height separately.
+
+These v47 estimates omit blocking footprints, slopes, sight, tower locks and attack timing. Check the route and wave in play before changing defensive positions.
 
 ### Keep both sides of each gate clear
 
@@ -116,9 +128,9 @@ This four-second pass crosses the northwest counter at 650 cm/s. The offer start
 
 Each entry in `windows` gives the shop, prices, first and last eligible times and duration in travel order. Zero duration means a single touch or a stationary sample in range. An empty list means no contact. Use the times to compare movement and visual cues. Actual routes, server updates and the player's ability to buy still need in-game checks.
 
-Run `python -I -B preview.py --shop-access` for both approaches as JSON. In `sides.svg`, the purple dashes follow the v47 bridge approaches between the authored gates. The shaded band covers the usual wave width. Hover over the purple dot for the nearest turn. The short gold line starts at the closest point on the route, which can fall between turns, and ends at the offer radius (`entryXYCm`).
+Run `python -I -B preview.py --shop-access` for both approaches as JSON. In `sides.svg`, the purple dashes follow the v47 bridge approaches between the authored gates. The shaded band carries the initial formation width along the route. Hover over the purple dot for the nearest turn. The short gold line starts at the closest point on the route, which can fall between turns, and ends at the offer radius (`entryXYCm`).
 
-- **Wave gap** measures from the offer edge to the ordinary formation envelope, 100 cm of lateral offset plus 65 cm of body radius. A negative gap means overlap. Check turns, combat and displaced units in play.
+- **Spawn band gap** (`waveGapCm`) measures from the offer edge to the starting formation, 100 cm of lateral offset plus 65 cm of body radius. A negative gap means overlap. Moving creeps can spread farther even on a straight road.
 - **Off lane** measures from the closest centerline point to the offer edge. When the point is inside the radius, the detour is zero and `entryXYCm` equals that point. Times assume 650 cm/s. A return retraces the same segment.
 - **Outer approach** joins each tower center to the lane, follows it to that departure point and adds the one-way detour. The lead compares opponents on the same lane. `pairedOuterApproaches` compares opposite towers after a half-turn.
 

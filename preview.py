@@ -6,16 +6,17 @@
     python -I -B map/preview.py --shop-at 13850 -15800 90
     python -I -B map/preview.py --shop-pass 13850 -15060 90 13850 -17660 90
     python -I -B map/preview.py --shop-access
+    python -I -B map/preview.py --lane-coverage
     python -I -B map/preview.py --inspect-tree tree.001
     python -I -B map/preview.py --trees-near -8400 -1700
     python -I -B map/preview.py --inspect-canopy Actor_30.HierarchicalInstancedStaticMesh.i00122
     python -I -B map/preview.py --inspect-package AreBelongMOBA/MossOutcropV38
 
-Open ashlar.svg, crossing.svg, sides.svg, camps.svg, bases.svg, towers.svg and guardian.svg
+Open ashlar.svg, crossing.svg, sides.svg, camps.svg, bases.svg, towers.svg, lanes.svg and guardian.svg
 in a browser. Hover markers for IDs and cm.
 Use camp-homes.json as the reference for an observed spawn or return.
 The overview uses world scale. Camp details enlarge that same XY
-projection. Only the side detail plots the outer lane routes. Check movement and sight in play.
+projection. The lane view follows the bends between gates. Check movement and sight in play.
 """
 import argparse
 from fractions import Fraction
@@ -26,7 +27,8 @@ from pathlib import Path
 import runpy
 
 ROOT = Path(__file__).resolve().parent
-SHOP_SPEED = 650  # cm/s for both lane comparisons and straight passes
+TRAVEL_SPEED = 650  # cm/s for both lane comparisons and straight passes
+TOWER_RANGE_CM = 1400  # v47 center-to-center XY test, independent of shell scale
 SCALE = .024
 TEAM = {"ember": "#ff9063", "azure": "#6ed5ff"}
 INK, PAPER, MUTED = "#0c1a24", "#f4f3e9", "#a1b8c2"
@@ -371,7 +373,7 @@ def shop_pass(doc, shops, start, end):
     distance = math.dist(start, end)
     if not math.isfinite(distance):
         raise ValueError("Use a finite segment in world cm.")
-    duration = distance / SHOP_SPEED
+    duration = distance / TRAVEL_SPEED
     hits = []
     for key, row in shops.items():
         center = doc["environment"]["props"][row["anchor"]]["transform"]["positionCm"]
@@ -382,7 +384,7 @@ def shop_pass(doc, shops, start, end):
     windows = [{"shop": key, "fromSeconds": a*duration, "toSeconds": b*duration,
                 "durationSeconds": (b-a)*duration, "prices": shops[key]["prices"]}
                for a, b, key in sorted(hits)]
-    return {"speedCmPerSecond": SHOP_SPEED, "distanceCm": distance, "durationSeconds": duration,
+    return {"speedCmPerSecond": TRAVEL_SPEED, "distanceCm": distance, "durationSeconds": duration,
             "windows": windows}
 
 
@@ -394,6 +396,80 @@ def side_route(doc, lane):
     if lane == "top":
         bends = [(y, x) for x, y in bends]
     return [start, *bends, end]
+
+
+def coverage_intervals(route, center, radius):
+    """Closed XY range spans in cm along the route, including single-point contacts."""
+    distance = 0.
+    spans = []
+    for a, b in zip(route, route[1:]):
+        length = math.dist(a, b)
+        hit = offer_interval((*a, 0), (*b, 0), (*center, 0), radius, 0)
+        if hit is not None:
+            lo, hi = (distance + length * t for t in hit)
+            if spans and spans[-1][1] == lo:
+                lo = spans.pop()[0]
+            spans.append((lo, hi))
+        distance += length
+    return spans
+
+
+def route_point(route, station):
+    """XY and forward yaw at a distance in cm from the Ember gate."""
+    for i, (a, b) in enumerate(zip(route, route[1:]), 1):
+        length = math.dist(a, b)
+        if length and (station <= length or i == len(route)-1):
+            fraction = max(0, min(1, station/length))
+            p = [u+(v-u)*fraction for u, v in zip(a, b)]
+            return p, math.degrees(math.atan2(b[1]-a[1], b[0]-a[0]))
+        station -= length
+    raise ValueError("Empty lane route")
+
+
+def lane_coverage(doc, shops):
+    """Opponents share a road. Compare their range edges along it, starting at Ember."""
+    lanes = {}
+    for lane, shop in (("top", "shop.nw"), ("mid", None), ("bottom", "shop.se")):
+        if lane == "mid":
+            route = [doc["gates"][team+".mid"]["centerCm"][:2] for team in TEAM]
+        else:
+            route = side_route(doc, lane)
+        length = sum(map(math.dist, route, route[1:]))
+        midpoint, _ = route_point(route, length/2)
+        towers = {}
+        for team in TEAM:
+            for tier in ("inner", "outer"):
+                key = f"{team}.{lane}.{tier}"
+                transform = doc["objects"][key]["transform"]
+                xy = transform["positionCm"][:2]
+                offset, station, foot = lane_projection(route, xy)
+                spans = coverage_intervals(route, xy, TOWER_RANGE_CM)
+                if not spans:
+                    raise ValueError(f"{key} does not reach its lane")
+                # The shell looks toward the enemy along the closest road segment.
+                # At a bend, the first point in range can be off that axis.
+                _, tangent = route_point(route, station)
+                facing = (tangent + (180 if team == "azure" else 0) + transform["rotationDeg"][1]) % 360
+                entry_at = spans[-1][1] if team == "ember" else spans[0][0]
+                entry, _ = route_point(route, entry_at)
+                bearing = math.degrees(math.atan2(entry[1]-xy[1], entry[0]-xy[0]))
+                towers[key] = {"centerXYCm": xy, "closestXYCm": foot, "stationCm": station,
+                               "offsetCm": offset, "spansCm": spans, "entryXYCm": entry, "entryStationCm": entry_at,
+                               "facingDeg": facing, "turnToEntryDeg": math.remainder(bearing-facing, 360)}
+        left = towers[f"ember.{lane}.outer"]["entryStationCm"]
+        right = towers[f"azure.{lane}.outer"]["entryStationCm"]
+        retreat = {"ember": max(0, length/2-left)/TRAVEL_SPEED,
+                   "azure": max(0, right-length/2)/TRAVEL_SPEED}
+        lanes[lane] = {"routeXYCm": route, "lengthCm": length, "midpointXYCm": midpoint,
+                       "towers": towers, "outerGapCm": right-left, "retreatSeconds": retreat}
+        if shop:
+            counter = shops[shop]
+            xy = doc["environment"]["props"][counter["anchor"]]["transform"]["positionCm"][:2]
+            gaps = {key: math.dist(xy, t["centerXYCm"])-counter["radiusCm"]-TOWER_RANGE_CM
+                    for key, t in towers.items() if key.endswith(".outer")}
+            lanes[lane]["shop"] = {"id": shop, "centerXYCm": xy, "radiusCm": counter["radiusCm"],
+                                   "outerRangeGapsCm": gaps}
+    return {"towerRangeCm": TOWER_RANGE_CM, "speedCmPerSecond": TRAVEL_SPEED, "lanes": lanes}
 
 
 def lane_projection(route, position):
@@ -415,8 +491,8 @@ def lane_projection(route, position):
 
 def shop_access(doc, shops):
     """Plan-view estimates. The height probe is independent of route symmetry."""
-    speed, sample_z = SHOP_SPEED, 90
-    wave = 100 + 65  # Ordinary formation offset and creep body radius.
+    speed, sample_z = TRAVEL_SPEED, 90
+    wave = 100 + 65  # Initial slot offset and body radius. Moving units can spread farther.
     rows = {}
     for key, lane in (("shop.nw", "top"), ("shop.se", "bottom")):
         shop = shops[key]
@@ -763,7 +839,7 @@ def sides(doc, actors, shops):
                 if tower else "Outer approaches tied")
         if not info["offersAtSampleZ"]:
             lead = f"No offer at Z {access['sampleZCm']} cm"
-        out.append(text(cx-356, 826, f"Wave gap {info['waveGapCm']/100:+.2f} m    •    "
+        out.append(text(cx-356, 826, f"Spawn band gap {info['waveGapCm']/100:+.2f} m    •    "
                         f"Off lane {info['oneWayCm']/100:.2f} m / {info['oneWaySeconds']:.2f} s    •    {lead}",
                         16, PAPER, 600))
         out += [text(cx-356, 948, name.upper() + "    /    PROP", 14, GOLD, 700, spacing=1),
@@ -1309,6 +1385,119 @@ def towers(doc):
     return "\n".join([*out, "</svg>", ""])
 
 
+def lanes(doc, shops):
+    """Compare range in plan and on three straightened routes at one common scale."""
+    report = lane_coverage(doc, shops)
+    zoom = .021
+    radius = report["towerRangeCm"] * zoom
+    track_scale = 580 / max(row["lengthCm"] for row in report["lanes"].values())
+
+    def xy(p):
+        return 422 + p[1]*zoom, 501 - p[0]*zoom
+
+    def diamond(x, y):
+        return f'<path d="M{x-7} {y}l7 7 7-7-7-7Z" fill="{GOLD}" stroke="{INK}" stroke-width="2"/>'
+
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1060" viewBox="0 0 1540 1060" '
+           'font-family="Segoe UI, Arial, sans-serif" stroke-linecap="round" stroke-linejoin="round">',
+           '<title>Ember Coast • Lane coverage</title><defs>', SYMBOLS, '</defs>',
+           '<style>.detail{opacity:0;pointer-events:none}.post:focus{outline:none}'
+           '.post:is(:hover,:focus) .detail{opacity:1}'
+           'svg:has(.post:hover) .post:focus:not(:hover) .detail{opacity:0}</style>',
+           '<rect width="1540" height="1060" fill="#0a151e"/>',
+           text(40, 39, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
+           text(39, 87, "Return to tower range", 36, weight=700),
+           text(1500, 42, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
+           text(1500, 85, f"From each lane midpoint along the road at {report['speedCmPerSecond']} cm/s",
+                19, PAPER, 500, "end"),
+           '<rect x="40" y="120" width="764" height="764" rx="14" fill="#102631"/>']
+    for n in range(-3, 4):
+        x, y = xy([n*5000]*2)
+        out += [line(x, 140, x, 864, "#203f4e"), line(60, y, 784, y, "#203f4e")]
+    out += [line(72, 149, 72+5000*zoom, 149, PAPER, 2), text(190, 154, "50 m", 15),
+            text(770, 154, "AZURE", 15, TEAM["azure"], 700, "end", 2),
+            text(71, 855, "EMBER", 15, TEAM["ember"], 700, spacing=2),
+            f'<circle cx="336" cy="850" r="8" fill="none" stroke="{CAMP}" stroke-width="2"/>',
+            text(354, 855, "Tidepost offer radius", 15, MUTED),
+            diamond(858, 143), text(879, 149, "Lane midpoint", 16),
+            line(1048, 143, 1077, 143, LEAF, 6), text(1092, 149, "Between outer ranges", 16),
+            mark("tower", (1324, 143), GOLD), text(1345, 149, "Tower coverage", 16)]
+    posts = []
+    for i, (lane, row) in enumerate(report["lanes"].items()):
+        y = 177 + i*242
+        route = row["routeXYCm"]
+        length = row["lengthCm"]
+
+        def along(s):
+            return 1168 + (s-length/2)*track_scale
+
+        points = " ".join(f"{x:.2f},{v:.2f}" for x, v in map(xy, route))
+        out += [f'<polyline points="{points}" fill="none" stroke="#617d89" stroke-width="5"/>',
+                f'<rect x="836" y="{y}" width="664" height="222" rx="14" fill="#102631"/>',
+                text(865, y+40, lane.title(), 24, weight=700),
+                text(1471, y+40, f"{length/100:.1f} m gate to gate", 16, MUTED, 500, "end"),
+                line(along(0), y+89, along(length), y+89, "#617d89", 5)]
+        # Trace the open stretch through any intervening bends.
+        left, right = [row["towers"][f"{team}.{lane}.outer"] for team in TEAM]
+        a, b = left["entryStationCm"], right["entryStationCm"]
+        if b > a:
+            bends = [p for p in route[1:-1] if a < lane_projection(route, p)[1] < b]
+            line_points = [left["entryXYCm"], *bends, right["entryXYCm"]]
+            coords = " ".join(f"{x:.2f},{v:.2f}" for x, v in map(xy, line_points))
+            out += [f'<polyline points="{coords}" fill="none" stroke="{LEAF}" stroke-width="5"/>',
+                    line(along(a), y+89, along(b), y+89, LEAF, 6)]
+        out += [diamond(*xy(row["midpointXYCm"])), diamond(1168, y+89),
+                text(1168, y+145, f"{row['outerGapCm']/100:.2f} m", 19, LEAF, 700, "middle"),
+                text(1168, y+168, "Between ranges", 14, MUTED, 500, "middle")]
+        for team, end, anchor, x in (("ember", 0, "start", 865), ("azure", -1, "end", 1471)):
+            color = TEAM[team]
+            secs = row["retreatSeconds"][team]
+            role = ""
+            if lane != "mid":
+                safe_lane = "bottom" if team == "ember" else "top"
+                role = " · Safe lane" if lane == safe_lane else " · Offlane"
+            out += [mark("gate", xy(route[end]), color, f"{team}.{lane} gate", 1.75),
+                    text(x, y+146, f"{secs:.2f} s", 25, color, 700, anchor),
+                    text(x, y+168, team.title()+role, 15, PAPER, 600, anchor)]
+        caption = "Times end at the first edge of your outer tower’s range."
+        if "shop" in row:
+            shop = row["shop"]
+            sx, sy = xy(shop["centerXYCm"])
+            gap = min(shop["outerRangeGapsCm"].values())
+            caption = f"Tidepost to nearest outer range   {gap/100:+.2f} m   •   Direct edge gap"
+            out.append(f'<circle cx="{sx}" cy="{sy}" r="{shop["radiusCm"]*zoom}" fill="none" '
+                       f'stroke="{CAMP}" stroke-width="2"><title>{shop["id"]} offer radius</title></circle>')
+        out.append(text(1168, y+204, caption, 15, MUTED, 500, "middle"))
+        for key, t in row["towers"].items():
+            color = TEAM[key.split(".")[0]]
+            x, v = xy(t["centerXYCm"])
+            ex, ey = xy(t["entryXYCm"])
+            u = along(t["stationCm"])
+            angle = math.radians(t["facingDeg"])
+            turn = round(t["turnToEntryDeg"], 2)
+            alignment = f"Turn to entry {turn:+.2f}°" if turn else "Faces entry"
+            label = (f"{key}    •    {t['offsetCm']/100:.2f} m off lane    •    Facing {t['facingDeg']:.2f}°"
+                     f"    •    {alignment}"
+                     f"    •    Entry XY ({t['entryXYCm'][0]:.1f}, {t['entryXYCm'][1]:.1f}) cm")
+            posts += [f'<g class="post" tabindex="0" aria-label="{escape(label)}"><title>{escape(label)}</title>',
+                      f'<circle cx="{x}" cy="{v}" r="{radius}" fill="{color}" fill-opacity=".12" stroke="{color}"/>',
+                      line(x, v, x+radius*math.sin(angle), v-radius*math.cos(angle), color, 2.5),
+                      mark("tower", (x, v), color, size=1.35)]
+            for lo, hi in t["spansCm"]:
+                posts.append(f'<rect x="{along(lo)}" y="{y+82}" width="{(hi-lo)*track_scale}" height="14" '
+                             f'rx="3" fill="{color}"/>')
+            posts += [mark("tower", (u, y+67), color), '<g class="detail" aria-hidden="true">',
+                      f'<circle cx="{x}" cy="{v}" r="{radius}" fill="none" stroke="{GOLD}" stroke-width="3"/>',
+                      f'<circle cx="{ex}" cy="{ey}" r="5" fill="{GOLD}" stroke="{INK}"/>',
+                      f'<circle cx="{u}" cy="{y+67}" r="13" fill="none" stroke="{GOLD}" stroke-width="2"/>',
+                      text(40, 964, label, 18, GOLD, 600), '</g></g>']
+    out += posts + [text(40, 924, "Hover or tab through the towers. A short spoke shows the facing. The gold dot marks where an enemy following the road enters range.", 17),
+                    line(40, 985, 1500, 985),
+                    text(40, 1024, f"Each tower covers {report['towerRangeCm']/100:g} m in XY. Times exclude terrain, blockers and combat. Check sight, targeting and wave position in play.", 16, MUTED),
+                    '</svg>', '']
+    return "\n".join(out)
+
+
 def instance_point(component, local):
     """Transform an instance pivot by its captured world component, including tilted parents."""
     pitch, yaw, roll = component["rotationDeg"]
@@ -1668,6 +1857,7 @@ def main():
     mode.add_argument("--shop-pass", nargs=6, type=float, metavar=("X0", "Y0", "Z0", "X1", "Y1", "Z1"),
                       help="Time Tidepost offers along a straight segment in world cm")
     mode.add_argument("--shop-access", action="store_true", help="Compare Tidepost approaches as JSON")
+    mode.add_argument("--lane-coverage", action="store_true", help="Measure tower range along the three lane routes")
     args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
     try:
@@ -1683,6 +1873,9 @@ def main():
             return
         if args.shop_access:
             print(json.dumps(shop_access(doc, shops), indent=2))
+            return
+        if args.lane_coverage:
+            print(json.dumps(lane_coverage(doc, shops), indent=2, allow_nan=False))
             return
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, OSError, RecursionError) as error:
         parser.error(f"Map validation failed. {error}")
@@ -1731,7 +1924,7 @@ def main():
         parser.error("Choose a new or empty directory outside the map repository.")
     images = {"ashlar": render(doc, shops), "crossing": crossing(doc, actors),
               "sides": sides(doc, actors, shops), "camps": clearings(doc, actors), "bases": bases(doc, api),
-              "towers": towers(doc), "guardian": guardian(doc, actors)}
+              "towers": towers(doc), "lanes": lanes(doc, shops), "guardian": guardian(doc, actors)}
     dest.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         path = dest / (name + ".svg")
