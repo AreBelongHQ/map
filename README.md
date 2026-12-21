@@ -21,6 +21,7 @@ Open the generated SVGs in a browser. Use a new output directory for repeat prev
 - `ashlar.svg` shows the whole battlefield and camp formations.
 - `crossing.svg` shows the mid deck, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground and generates the actual silhouettes.
 - `sides.svg` compares both outer bridges at the same scale. Hover over a marker for its ID and coordinates. White crosses mark editable props. Dots and squares mark captured reed and shelf centers.
+- `camps.svg` aligns all four formations to face up. Compare selection circles and slot headings with the leash and nearby scenery. The camp members follow their parent transform. Nearby scenery stays in world coordinates.
 
 Confirm terrain contact, visibility and paths in play.
 

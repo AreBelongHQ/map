@@ -2,7 +2,7 @@
 
     python -I -B map/preview.py path/to/empty/output
 
-Open ashlar.svg, crossing.svg and sides.svg in a browser. Hover markers for IDs and cm.
+Open ashlar.svg, crossing.svg, sides.svg and camps.svg in a browser. Hover markers for IDs and cm.
 The overview uses world scale. Camp details enlarge that same XY
 projection. The plate does not infer terrain, navigation, sight or lane paths.
 """
@@ -386,6 +386,83 @@ def sides(doc, actors):
     return "\n".join([*out, "</svg>", ""])
 
 
+def clearings(doc, actors):
+    """Compare the four formations with the positive local X axis pointing up."""
+    camps = sorted(doc["camps"], key=lambda c: c["actor"])
+    zoom = 198 / max(1500, *(c["leashCm"] for c in camps))
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1210" viewBox="0 0 1540 1210" '
+           'font-family="Segoe UI, Arial, sans-serif">',
+           '<title>Ember Coast • Jungle camps in local coordinates</title>',
+           '<rect width="1540" height="1210" fill="#0a151e"/>',
+           text(40, 40, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
+           text(39, 85, "Jungle clearings", 36, weight=700),
+           text(1500, 50, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
+           text(1500, 86, "All camps face up. Hover for world coordinates in cm.", 17, PAPER, 500, "end")]
+    fixed = []
+    for key, actor in sorted(actors.items()):
+        for c in actor["components"]:
+            mesh = c.get("mesh", "").split(".")[-1]
+            if mesh.startswith(("SM_DenRoot_", "SM_DenSlate_", "SM_CinderKiln")):
+                fixed.append((key + " • " + mesh, c["positionCm"], "stone"))
+    for key, obj in sorted(doc["objects"].items()):
+        if obj["script"] == "tree.break":
+            fixed.append((key, obj["transform"]["positionCm"], "tree"))
+    for key, obj in sorted(doc["environment"]["props"].items()):
+        fixed.append((key, obj["transform"]["positionCm"], "prop"))
+
+    glyph = {
+        "stone": '<rect x="-4" y="-4" width="8" height="8" fill="#a1b8c2"/>',
+        "tree": '<path d="M0 -7L6 5H-6Z" fill="#63c69e"/>',
+        "prop": '<path d="M-5 0H5M0 -5V5" stroke="white" stroke-width="2.4"/>',
+    }
+    for index, camp in enumerate(camps):
+        cx, cy = 268 + index % 2 * 744, 345 + index // 2 * 470
+        origin, yaw = camp["positionCm"], camp["yawDeg"]
+        r = camp["leashCm"] * zoom
+        out += [f'<rect x="{cx-228}" y="{cy-224}" width="716" height="448" rx="12" fill="#102631"/>',
+                line(cx, cy-206, cx, cy+206), line(cx-206, cy, cx+206, cy),
+                f'<circle cx="{cx}" cy="{cy}" r="{r:.3f}" fill="#c698ff" fill-opacity=".04" '
+                f'stroke="{CAMP}" stroke-width="1.5" stroke-dasharray="5 5"/>']
+        for label, pos, kind in fixed:
+            dx, dy, _ = world((0, 0, 0), -yaw, [a-b for a, b in zip(pos, origin)])
+            if max(abs(dx), abs(dy)) * zoom > 208:
+                continue
+            tip = escape(label + " • " + ", ".join(f"{n:.1f}" for n in pos) + " cm")
+            out.append(f'<g transform="translate({cx+dy*zoom:.3f} {cy-dx*zoom:.3f})">'
+                       f'<title>{tip}</title>{glyph[kind]}</g>')
+
+        left = cx + 230
+        out += [text(left, cy-154, camp["id"].title(), 28, PAPER, 700),
+                text(left, cy-116, f"World yaw   {yaw:+g}°", 17, MUTED),
+                text(left, cy-86, f"Leash   {camp['leashCm']/100:g} m", 17, CAMP),
+                text(left, cy-56, f"Respawn   {camp['respawnSeconds']:g} s", 17, MUTED),
+                line(left, cy-23, left+215, cy-23),
+                text(left, cy+13, "SLOT", 13, MUTED, 700, spacing=1.5),
+                text(left+78, cy+13, "UNIT", 13, MUTED, 700, spacing=1.5)]
+        for m in sorted(camp["members"], key=lambda row: row["index"]):
+            pos = world(origin, yaw, m["positionCm"], camp["scale"])
+            angle = m["yawDeg"]
+            facing = math.remainder(yaw + angle, 360)
+            fx, fy, _ = [v*s for v, s in zip(m["positionCm"], camp["scale"])]
+            radius = (115 if m["index"] == 0 else 86) * zoom
+            color = GOLD if m["index"] == 0 else CAMP
+            tag = f"{camp['id']}.{m['slotId']} • " + ", ".join(f"{n:.1f}" for n in pos)
+            row = cy + 48 + m["index"] * 34
+            out += [f'<g transform="translate({cx+fy*zoom:.3f} {cy-fx*zoom:.3f}) rotate({angle:g})">',
+                    f'<title>{escape(tag)} cm • World yaw {facing:+g}°</title>',
+                    f'<circle r="{radius:.3f}" fill="#071827" stroke="{color}" stroke-width="1.75"/>',
+                    f'<path d="M0 {-radius*.75:.3f}L4 4L0 2L-4 4Z" fill="{color}"/></g>',
+                    text(left, row, m["slotId"].title(), 16, color, 650),
+                    text(left+78, row, m["unitType"].replace("-", " ").title(), 16)]
+        out += [line(left, cy+165, left+500*zoom, cy+165, PAPER, 3),
+                text(left+500*zoom+12, cy+171, "5 m", 16, MUTED)]
+    for x, key, label in ((46, "prop", "Editable prop"), (246, "tree", "Tree"), (372, "stone", "Root, slate or kiln")):
+        out += [f'<g transform="translate({x} 1092)">{glyph[key]}</g>', text(x+16, 1098, label)]
+    out += [text(40, 1143, "Circles show resting selection radii. Arrows show each creature’s facing relative to camp. The dashed circle marks leash distance.", 17),
+            text(40, 1178, "Scenery marks are centers. Check mesh clearance, visibility and actual return paths in play.", 16, MUTED)]
+    return "\n".join([*out, "</svg>", ""])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New or empty directory outside the map repository")
@@ -396,7 +473,8 @@ def main():
     api["validate"](ROOT)
     doc = json.loads((ROOT / "ashlar/map.json").read_bytes())
     actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
-    images = {"ashlar": render(doc), "crossing": crossing(doc, actors), "sides": sides(doc, actors)}
+    images = {"ashlar": render(doc), "crossing": crossing(doc, actors),
+              "sides": sides(doc, actors), "camps": clearings(doc, actors)}
     dest.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         path = dest / (name + ".svg")
