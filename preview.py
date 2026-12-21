@@ -4,6 +4,7 @@
     python -I -B map/preview.py --check-homes path/to/observed.json
     python -I -B map/preview.py --check-camp-pairs
     python -I -B map/preview.py --inspect-tree tree.001
+    python -I -B map/preview.py --inspect-canopy Actor_30.HierarchicalInstancedStaticMesh.i00122
 
 Open ashlar.svg, crossing.svg, sides.svg, camps.svg, bases.svg, towers.svg and guardian.svg
 in a browser. Hover markers for IDs and cm.
@@ -994,6 +995,67 @@ def guardian(doc, actors):
     return "\n".join([*out, "</svg>", ""])
 
 
+def canopy_instances(actors):
+    """Use captured component slots, independent of instance order in a running game."""
+    for actor, record in actors.items():
+        for c in record["components"]:
+            mesh = c["mesh"].split(".")[-1]
+            if c["collision"] != "NO_COLLISION" or mesh not in (
+                    "SM_HornbeamWhole", "SM_FirWhole", "Oak_Tripo", "Pine_Trellis"):
+                continue
+            for slot, t in c.get("instances", {}).items():
+                yield f"{actor}.{c['name']}.{slot}", c, t, instance_point(c, t["positionCm"])
+
+
+def canopy_report(doc, actors, query):
+    """Find the nearest same-mesh pivot to a half-turn about world Z."""
+    items = {key: (c, t, p) for key, c, t, p in canopy_instances(actors)}
+    if query not in items:
+        raise ValueError("Unknown canopy. Use a full ID such as Actor_30.HierarchicalInstancedStaticMesh.i00122.")
+    component, _, (x, y, z) = items[query]
+    target = (-x, -y, z)
+    peer = min(((math.dist(target, p), key) for key, (c, _, p) in items.items()
+                if key != query and c["mesh"] == component["mesh"]), default=None)
+    trees = {k: v for k, v in doc["objects"].items() if v["script"] == "tree.break"}
+    lines = [f"{component['mesh'].split('.')[-1]} | NO_COLLISION | XYZ in cm, pitch/yaw/roll in degrees"]
+
+    def vector(v):
+        return "(" + ", ".join(f"{n:z.5f}" for n in v) + ")"
+
+    def describe(key):
+        c, t, p = items[key]
+        lines.extend([f"\n{key}", f"  Local  {t['positionCm']}  rotation {t['rotationDeg']}  scale {t['scale']}",
+                      f"  World  {vector(p)}"])
+        nearby = sorted((math.dist(p[:2], v["transform"]["positionCm"][:2]), k) for k, v in trees.items())
+        for cm, k in nearby[:2]:
+            lines.append(f"  Breakable  {cm:9.2f} cm XY  {k} / {trees[k]['actor']}")
+        upright = all(v["rotationDeg"][0] == v["rotationDeg"][2] == 0 for v in (c, t))
+        yaw = c["rotationDeg"][1] + t["rotationDeg"][1] if upright else None
+        return yaw, [a*b for a, b in zip(c["scale"], t["scale"])]
+
+    yaw, scale = describe(query)
+    lines.append(f"\nHalf-turn target  {vector(target)}")
+    if peer is None:
+        lines.append("No other instance of this mesh.")
+    else:
+        distance, key = peer
+        other_yaw, other_scale = describe(key)
+        delta = [a-b for a, b in zip(items[key][2], target)]
+        ds = [a-b for a, b in zip(other_scale, scale)]
+        lines.append(f"\nNearest minus target  XYZ {vector(delta)}  scale {vector(ds)}")
+        if yaw is None or other_yaw is None:
+            lines.append("Tilted transform. Half-turn orientation unverified.")
+        else:
+            turn = math.remainder(other_yaw - yaw - 180, 360)
+            # Drop transform roundoff before comparing inclusive limits.
+            aligned = (round(distance, 9) <= .01 and round(abs(turn), 9) <= .001
+                       and round(max(map(abs, ds)), 9) <= .0001)
+            lines.append(f"Offset {distance:.5f} cm  yaw {turn:+z.5f} deg  |  {'Aligned' if aligned else 'Different'}")
+            lines.append("Tolerances  0.01 cm in 3D, 0.001 deg in yaw, 0.0001 per scale axis")
+    lines.append("Captured pivots only. The game can hide scenery at startup. Check placement and sight lines in play.")
+    return "\n".join(lines)
+
+
 def tree_report(doc, actors, homes, query):
     """Compare authored tree approaches, matching opposite pivots in XY only."""
     trees = {k: v for k, v in doc["objects"].items() if v["script"] == "tree.break"}
@@ -1006,16 +1068,7 @@ def tree_report(doc, actors, homes, query):
         raise ValueError("Duplicate tree XY positions. Check the captured actors before pairing.")
     peers = {k: by_xy[-x, -y] for (x, y), k in by_xy.items() if (x or y) and (-x, -y) in by_xy}
     unpaired = sorted(points.keys() - peers.keys())
-    scenery = {}
-    for actor, record in actors.items():
-        for c in record["components"]:
-            mesh = c["mesh"].split(".")[-1]
-            if c["collision"] != "NO_COLLISION" or mesh not in (
-                    "SM_HornbeamWhole", "SM_FirWhole", "Oak_Tripo", "Pine_Trellis"):
-                continue
-            for slot, t in c.get("instances", {}).items():
-                label = f"{actor}.{c['name']}.{slot} ({mesh})"
-                scenery[label] = instance_point(c, t["positionCm"])
+    scenery = {f"{key} ({c['mesh'].split('.')[-1]})": p for key, c, _, p in canopy_instances(actors)}
     camps = {c["id"]: c["positionCm"] for c in doc["camps"]}
     slots = {k: v["positionCm"] for k, v in homes["poses"].items()}
     props = {k: v["transform"]["positionCm"] for k, v in doc["environment"]["props"].items()}
@@ -1052,6 +1105,7 @@ def main():
     mode.add_argument("--check-camp-pairs", action="store_true",
                       help="Compare opposite camp formations without writing files")
     mode.add_argument("--inspect-tree", metavar="ID", help="Inspect a tree and its opposite without writing files")
+    mode.add_argument("--inspect-canopy", metavar="ID", help="Inspect a captured tree instance by full scene ID")
     args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
     try:
@@ -1079,9 +1133,12 @@ def main():
         return
 
     actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
-    if args.inspect_tree is not None:
+    if args.inspect_tree is not None or args.inspect_canopy is not None:
         try:
-            print(tree_report(doc, actors, homes, args.inspect_tree))
+            if args.inspect_canopy is not None:
+                print(canopy_report(doc, actors, args.inspect_canopy))
+            else:
+                print(tree_report(doc, actors, homes, args.inspect_tree))
         except ValueError as error:
             parser.error(str(error))
         return

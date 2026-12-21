@@ -62,6 +62,18 @@ At the original orientation, centers 1,300 cm apart leave 620 cm clear. Moving b
 
 Run `python -I -B preview.py --inspect-tree tree.001` to inspect a tree by ID or actor name (`ArenaTree_1`) without writing files. The report pairs exact opposite XY positions and lists unpaired records. The report identifies the captured crown art separately from the collision proxy. Compare distances to nearby breakable trees, captured noncolliding tree instances, editable props, camp anchors and slot homes. The nearest slot home may belong to a different camp from the nearest anchor. Measurements use horizontal distances and world XYZ in cm. Check which trees are visible and selectable in play, then test routes before and after felling.
 
+### Inspect a decorative tree
+
+Copy the full scenery ID from a tree report and run the following from the repository root.
+
+```console
+python -I -B preview.py --inspect-canopy Actor_30.HierarchicalInstancedStaticMesh.i00122
+```
+
+The report lists the captured local transform, world pivot and two nearest breakable trees. It finds the closest instance of the same mesh to the opposite position `(-X, -Y, Z)`. For upright trees, the alignment check allows 0.01 cm in 3D, 0.001° of yaw after a half-turn and 0.0001 per scale axis.
+
+Use the full ID when discussing a change. The slot belongs to the read-only scene capture. At startup the game can hide individual trees to clear buildings. Check the actual crown, sight lines and movement in play before recommending a replacement.
+
 ### Compare opposite camps
 
 Run `python -I -B preview.py --check-camp-pairs` to compare Moss with Shale and Cinder with Heather without writing files. After validation, the check rotates the first camp of each pair 180° around the map center. It compares world XYZ and facing for the anchors and matching slots, plus scale, unit type, index, role, leash and respawn time. Exit 0 means aligned, 1 reports differences in a valid map and 2 indicates invalid input. Art, biomes and rewards intentionally vary. Test visibility, routes and balance in play.
