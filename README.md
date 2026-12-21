@@ -58,6 +58,24 @@ The command prints JSON without fetching assets or writing files. For example, t
 - `capturedComponents` counts each matching component once per package. `capturedMeshPlacements` counts only meshes from that package. An ordinary mesh counts once and an empty instance group counts zero. `capturedMaterialSlots` counts each matching slot, including repeats. Avoid adding placement counts across material bindings.
 - A file with no direct references can still be required by a material, native code or another asset. This report covers the two JSON documents only. Check the game before replacing or removing anything.
 
+### Compare standalone scenery placements
+
+Use `scenery.py --actors` to review a placement change for existing static scenery. Supply one or more mesh packages. For example, the Guardian's sluice stones and arched spillway come from two packages.
+
+```sh
+python -I -B scenery.py --actors AreBelongMOBA/MillraceV21 AreBelongMOBA/LowbankV274 --output ../bank.json
+```
+
+Keep only the actors you want to move in the generated `actors` table. Give each a complete world transform. Use absolute `positionCm` and `scale` in XYZ order and `rotationDeg` in pitch, yaw, roll order. Leave the capture identity untouched. Save the edited proposal outside the checkout and choose a new output path.
+
+```sh
+python -I -B scenery.py --plan ../bank.json --output ../bank-review.json
+```
+
+This version 2 review format covers untagged single-component static mesh actors with collision off, matching actor and component transforms, and no actor ID in the editable map. The mesh and ordered material slots stay fixed. The comparison includes their registered package records and both transforms. Apply a transform only once in a coordinated engine review. The actor and component describe the same world placement.
+
+These files are for offline review. The game does not load them. Check ground contact, clearance, combat visibility and other uses of the actor before adoption. Preserve the original transform for rollback. Leave `scene.json` untouched.
+
 ### Compare an instanced scenery replacement
 
 Use [scenery.py](scenery.py) to prepare a reversible art review outside the checkout. It reads the validated capture and selects nonempty hierarchical instance groups with collision off, a static mesh and a single material slot.

@@ -13,6 +13,86 @@ scenery = runpy.run_path(str(ROOT / "scenery.py"))
 template, plan = scenery["template"], scenery["plan"]
 SOURCE = "AreBelongMOBA/MossOutcropV38"
 GROUP = "Actor_14.HierarchicalInstancedStaticMesh"
+MILL = "AreBelongMOBA/MillraceV21"
+ARCH = "AreBelongMOBA/LowbankV274"
+WHEEL = "StaticMeshActor_23"
+SPILLWAY = "StaticMeshActor_278"
+
+
+class PlacementTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = scenery["actor_template"]([MILL, ARCH])
+        cls.snapshot = scenery["capture"](single=True)
+
+    def setUp(self):
+        capture = patch.dict(plan.__globals__, capture=lambda **kw: deepcopy(self.snapshot))
+        capture.start()
+        self.addCleanup(capture.stop)
+        self.recipe = deepcopy(self.source)
+        self.move = self.recipe["actors"][WHEEL]
+        self.recipe["actors"] = {WHEEL: self.move}
+        self.move["positionCm"][1] += 25
+
+    def test_absolute_placement_and_ordered_slots(self):
+        scene = json.loads((ROOT / "ashlar/scene.json").read_bytes())
+        old = scene["actors"][WHEEL]
+        part, = old["components"]
+        self.move.update(rotationDeg=[10, -110, 5], scale=[1, 2, 3])
+        self.recipe["actors"][SPILLWAY] = dict(self.source["actors"][SPILLWAY], scale=[1, 1, .9])
+        result = plan(self.recipe)
+        self.assertEqual(result["schemaVersion"], 2)
+        self.assertEqual(set(result["actors"]), {WHEEL, SPILLWAY})
+        row = result["actors"][WHEEL]
+        for field in ("positionCm", "rotationDeg", "scale"):
+            self.assertEqual(row["before"][field], old[field])
+            self.assertEqual(row["after"][field], self.move[field])
+        self.assertEqual(row["component"], part["name"])
+        self.assertEqual(row["materials"], part["materials"])
+        self.assertEqual(len(row["materials"]), 3)
+        catalog = self.snapshot[1]
+        refs = [ref for key in result["actors"] for ref in
+                [result["actors"][key]["mesh"], *result["actors"][key]["materials"]]]
+        folders = {catalog["assets"][ref]["package"] for ref in refs}
+        self.assertGreater(len(folders), 2)
+        self.assertEqual(result["packages"], {k: catalog["packages"][k] for k in folders})
+        self.assertEqual(plan(self.recipe), result)
+
+    def test_excluded_roots(self):
+        select = scenery["actor_parts"]
+        catalog = self.snapshot[1]["assets"]
+        scene = json.loads((ROOT / "ashlar/scene.json").read_bytes())
+        actor = scene["actors"][WHEEL]
+        part, = actor["components"]
+        self.assertEqual(dict(select({WHEEL: actor}, catalog, {})), {WHEEL: part})
+        for change in ({"type": "Other"}, {"tags": ["marker"]}, {"components": [part, part]},
+                       {"positionCm": [0, 0, 0]}, {"components": [dict(part, instances={})]},
+                       {"components": [dict(part, collision="QUERY_ONLY")]},
+                       {"components": [dict(part, materials=[part["mesh"]])]}):
+            self.assertFalse(dict(select({WHEEL: dict(actor, **change)}, catalog, {})))
+        for doc in ({WHEEL: {}}, {"list": [{"actor": WHEEL}]}):
+            self.assertFalse(dict(select({WHEEL: actor}, catalog, doc)))
+        self.assertNotIn("StaticMeshActor_192", self.snapshot[2])
+
+    def test_reject_stale_empty_or_ineligible_proposals(self):
+        for change in ({"revision": -1}, {"schemaVersion": 1}, {"sceneSha256": ""},
+                       {"packages": {}}, {"groups": {}}, {"actors": {}}, {"actors": []},
+                       {"actors": {GROUP: self.move}}, {"actors": {"StaticMeshActor_192": self.move}},
+                       {"actors": {WHEEL: self.source["actors"][WHEEL]}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                plan(dict(self.recipe, **change))
+        with self.assertRaises(ValueError):
+            scenery["actor_template"]([MILL, "Missing"])
+
+    def test_reject_invalid_or_partial_transforms(self):
+        for change in ({"rotationDeg": [361, 0, 0]}, {"positionCm": [0, -50001, 0]},
+                       {"positionCm": [math.nan, 1, 2]}, {"scale": [0, 1, 1]},
+                       {"scale": [True, 1, 1]}, {"materials": []}, {"mesh": "Other"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                plan(dict(self.recipe, actors={WHEEL: dict(self.move, **change)}))
+        del self.move["rotationDeg"]
+        with self.assertRaises(ValueError):
+            plan(self.recipe)
 
 
 class SceneryTests(unittest.TestCase):
