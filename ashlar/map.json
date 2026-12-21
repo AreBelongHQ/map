@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 4,
+  "revision": 5,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1696,66 +1696,66 @@
     },
     "riverBeds": {
       "shelf.00": {
-        "alongCm": 910.0,
-        "acrossCm": 1020.0,
-        "radiusCm": 55.0,
-        "heightCm": 7.0,
+        "alongCm": 916.0,
+        "acrossCm": 1026.0,
+        "radiusCm": 31.0,
+        "heightCm": 5.0,
         "leafCm": 0.0
       },
       "shelf.01": {
         "alongCm": 993.0,
         "acrossCm": 1059.0,
-        "radiusCm": 79.0,
-        "heightCm": 13.0,
-        "leafCm": 137.0
+        "radiusCm": 48.0,
+        "heightCm": 11.0,
+        "leafCm": 128.0
       },
       "shelf.02": {
-        "alongCm": 1118.0,
-        "acrossCm": 1150.0,
-        "radiusCm": 76.0,
-        "heightCm": 21.0,
+        "alongCm": 1103.0,
+        "acrossCm": 1153.0,
+        "radiusCm": 37.0,
+        "heightCm": 13.0,
         "leafCm": 121.0
       },
       "shelf.03": {
-        "alongCm": 1135.0,
-        "acrossCm": 1233.0,
-        "radiusCm": 61.0,
-        "heightCm": 7.0,
+        "alongCm": 1148.0,
+        "acrossCm": 1192.0,
+        "radiusCm": 23.0,
+        "heightCm": 4.0,
         "leafCm": 0.0
       },
       "shelf.04": {
-        "alongCm": 1260.0,
-        "acrossCm": 1360.0,
-        "radiusCm": 55.0,
-        "heightCm": 14.0,
-        "leafCm": 83.0
+        "alongCm": 1271.0,
+        "acrossCm": 1353.0,
+        "radiusCm": 37.0,
+        "heightCm": 11.0,
+        "leafCm": 103.0
       },
       "shelf.05": {
-        "alongCm": 1376.0,
-        "acrossCm": 1475.0,
-        "radiusCm": 100.0,
-        "heightCm": 29.0,
-        "leafCm": 193.0
+        "alongCm": 1386.0,
+        "acrossCm": 1470.0,
+        "radiusCm": 57.0,
+        "heightCm": 20.0,
+        "leafCm": 182.0
       },
       "shelf.06": {
-        "alongCm": 1390.0,
-        "acrossCm": 1610.0,
-        "radiusCm": 72.0,
-        "heightCm": 19.0,
-        "leafCm": 132.0
+        "alongCm": 1401.0,
+        "acrossCm": 1587.0,
+        "radiusCm": 43.0,
+        "heightCm": 14.0,
+        "leafCm": 133.0
       },
       "shelf.07": {
-        "alongCm": 1335.0,
-        "acrossCm": 1690.0,
-        "radiusCm": 58.0,
-        "heightCm": 12.0,
+        "alongCm": 1370.0,
+        "acrossCm": 1628.0,
+        "radiusCm": 29.0,
+        "heightCm": 5.0,
         "leafCm": 0.0
       },
       "shelf.08": {
-        "alongCm": 1225.0,
-        "acrossCm": 1718.0,
-        "radiusCm": 33.0,
-        "heightCm": 11.0,
+        "alongCm": 1331.0,
+        "acrossCm": 1652.0,
+        "radiusCm": 18.0,
+        "heightCm": 4.0,
         "leafCm": 0.0
       }
     },
