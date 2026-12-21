@@ -591,27 +591,60 @@ def sides(doc, actors):
 CAMP_SURVEY_CM = 2800
 
 
-def clearing_canopies(camp, trees):
+def clearing_pivots(camp, pivots):
     """Order pivots by horizontal distance to their nearest resting slot in this camp."""
     homes = [(m["slotId"], camp_home(camp, m)[0]) for m in camp["members"]]
     rows = []
-    for key, pos in trees:
+    for key, pos, *details in pivots:
         if math.dist(pos[:2], camp["positionCm"][:2]) <= CAMP_SURVEY_CM:
             gap, slot, home = min((math.dist(pos[:2], p[:2]), name, p) for name, p in homes)
-            rows.append((gap, key, pos, slot, home))
+            rows.append((gap, key, pos, slot, home, *details))
     return sorted(rows)
 
 
-def clearing_inset(camp, rows, fixed, glyph, x, y, height):
+def clearing_canopies(camp, trees):
+    return clearing_pivots(camp, trees)
+
+
+def captured_lamps(actors):
+    """Match only unique bowl and sphere components on the same vertical axis."""
+    bowls, spheres = {}, {}
+    for key, actor in sorted(actors.items()):
+        for c in actor["components"]:
+            mesh = c.get("mesh", "")
+            if mesh.endswith(".SM_BrazierPillarV6"):
+                group = bowls
+            elif mesh == "/Engine/BasicShapes/Sphere.Sphere":
+                group = spheres
+            else:
+                continue
+            x, y, z = c["positionCm"]
+            group.setdefault((x, y), []).append((key, z))
+    lamps = []
+    for xy, bases in bowls.items():
+        for key, z in bases:
+            matches = [(s, h-z) for s, h in spheres.get(xy, []) if h > z]
+            if not matches:
+                sphere, dz = "No match above", None
+            elif len(matches) != 1 or len(bases) != 1:
+                sphere, dz = "Ambiguous match", None
+            else:
+                sphere, dz = matches[0]
+            lamps.append((key, [*xy, z], sphere, dz))
+    return lamps
+
+
+def clearing_inset(camp, rows, fixed, glyph, x, y, height, lamps, formation):
     """Keep the formation crop intact and add an aligned survey of its surroundings."""
     scale = 114 / CAMP_SURVEY_CM
     cx, cy = x + 124, y + (height - 34) // 2
     blue = "#84ddf7"
 
-    def point(pos):
+    def point(pos, view=(cx, cy, scale)):
+        ox, oy, zoom = view
         delta = [a-b for a, b in zip(pos, camp["positionCm"])]
         dx, dy, _ = world((0, 0, 0), -camp["yawDeg"], delta)
-        return round(cx + dy*scale, 3), round(cy - dx*scale, 3)
+        return round(ox + dy*zoom, 3), round(oy - dx*zoom, 3)
 
     out = [line(x+18, y, x+698, y),
            f'<circle cx="{cx}" cy="{cy}" r="114" fill="#0b1e2b" stroke="#416171"/>',
@@ -648,6 +681,32 @@ def clearing_inset(camp, rows, fixed, glyph, x, y, height):
                 text(x+272, baseline, key, 13, PAPER),
                 text(x+626, baseline, slot.title(), 14, MUTED, 500, "end"),
                 text(x+696, baseline, f"{gap/100:.2f} m", 14, "currentColor", 650, "end"), '</g>']
+    for n, (gap, key, pos, slot, home, sphere, dz) in enumerate(lamps):
+        u, v = point(pos)
+        a, b = point(pos, formation)
+        target = point(home)
+        baseline = y + height - 62*(len(lamps)-n) + 15
+        offset = f"{dz:+g} cm Z" if dz is not None else ""
+        info = (f"Lamp bowl {key} • World XYZ " + ", ".join(f"{p:.1f}" for p in pos)
+                + f" cm • {camp['id']}.{slot} at {gap:.1f} cm in XY • Sphere {sphere} {offset}").rstrip()
+        out += [line(x+244, baseline-23, x+696, baseline-23),
+                f'<g class="lamp" tabindex="0" aria-label="{escape(info)}">',
+                f'<title>{escape(info)}</title>',
+                f'<rect x="{x+242}" y="{baseline-19}" width="458" height="54" rx="4" fill="transparent"/>',
+                '<g class="guide" pointer-events="none">', line(u, v, *target, GOLD, 1.5),
+                f'<circle cx="{target[0]}" cy="{target[1]}" r="5" fill="{GOLD}"/>', '</g>',
+                f'<g transform="translate({u} {v})">{glyph["lamp"]}</g>',
+                f'<g transform="translate({x+256} {baseline-5})">{glyph["lamp"]}</g>',
+                text(x+274, baseline, "Bowl", 14, "currentColor", 650),
+                text(x+341, baseline, key, 14),
+                text(x+626, baseline, slot.title(), 14, MUTED, 500, "end"),
+                text(x+696, baseline, f"{gap/100:.2f} m", 14, "currentColor", 650, "end"),
+                text(x+274, baseline+23, "Sphere", 14, "currentColor", 650),
+                text(x+341, baseline+23, sphere, 14),
+                text(x+696, baseline+23, offset, 14, MUTED, 500, "end")]
+        if max(abs(a-formation[0]), abs(b-formation[1])) <= 208:
+            out.append(f'<g transform="translate({a} {b})">{glyph["lamp"]}</g>')
+        out.append('</g>')
     return out
 
 
@@ -657,16 +716,19 @@ def clearings(doc, actors):
     zoom = 198 / max(1500, *(c["leashCm"] for c in camps))
     trees = [(key, p) for key, _, _, p in canopy_instances(actors)]
     surveys = [clearing_canopies(c, trees) for c in camps]
-    extra = max(320, 74 + 34 * max(map(len, surveys)))
+    lamps = captured_lamps(actors)
+    lamp_rows = [clearing_pivots(c, lamps) for c in camps]
+    extra = max(320, 74 + 34 * max(map(len, surveys))) + 62 * max(map(len, lamp_rows))
     height = 1210 + 2*extra
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="{height}" viewBox="0 0 1540 {height}" '
            'font-family="Segoe UI, Arial, sans-serif">',
            '<title>Ember Coast • Jungle camps in local coordinates</title>',
            f'<rect width="1540" height="{height}" fill="#0a151e"/>',
-           '<style>.grove{color:#84ddf7}.grove .guide{opacity:0}'
-           '.grove:hover,.grove:focus{color:#ffd77e}.grove:hover .guide,.grove:focus .guide{opacity:1}'
-           '.grove:hover rect,.grove:focus rect{fill:#204353}'
-           '.grove:focus{outline:none}.grove:focus rect{stroke:#ffd77e;stroke-width:1.5}</style>',
+           '<style>.grove{color:#84ddf7}.lamp{color:#ffa879}.guide{opacity:0}'
+           'g[tabindex]:hover,g[tabindex]:focus{color:#ffd77e}'
+           'g[tabindex]:hover .guide,g[tabindex]:focus .guide{opacity:1}'
+           'g[tabindex]:hover rect,g[tabindex]:focus rect{fill:#204353}'
+           'g[tabindex]:focus{outline:none}g[tabindex]:focus rect{stroke:#ffd77e;stroke-width:1.5}</style>',
            text(40, 40, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
            text(39, 85, "Jungle clearings", 36, weight=700),
            text(1500, 50, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
@@ -687,6 +749,8 @@ def clearings(doc, actors):
         "stone": '<rect x="-4" y="-4" width="8" height="8" fill="#a1b8c2"/>',
         "tree": '<path d="M0 -7L6 5H-6Z" fill="#63c69e"/>',
         "prop": '<path d="M-5 0H5M0 -5V5" stroke="white" stroke-width="2.4"/>',
+        "lamp": '<path d="M0 -8L7 0L0 8L-7 0Z" fill="#102631" stroke="currentColor" stroke-width="2"/>'
+                '<circle r="2.5" fill="currentColor"/>',
     }
     for index, camp in enumerate(camps):
         cx, cy = 268 + index % 2 * 744, 345 + index // 2 * (470 + extra)
@@ -728,12 +792,15 @@ def clearings(doc, actors):
                     text(left+78, row, m["unitType"].replace("-", " ").title(), 16)]
         out += [line(left, cy+165, left+500*zoom, cy+165, PAPER, 3),
                 text(left+500*zoom+12, cy+171, "5 m", 16, MUTED)]
-        out += clearing_inset(camp, surveys[index], fixed, glyph, cx-228, cy+220, extra)
+        out += clearing_inset(camp, surveys[index], fixed, glyph, cx-228, cy+220, extra,
+                              lamp_rows[index], (cx, cy, zoom))
     out.append(f'<g transform="translate(0 {2*extra})">')
     for x, key, label in ((46, "prop", "Editable prop"), (240, "tree", "Breakable tree"),
                           (440, "stone", "Root, slate or kiln")):
         out += [f'<g transform="translate({x} 1092)">{glyph[key]}</g>', text(x+16, 1098, label)]
-    out += [text(666, 1098, "Hover or focus a numbered pivot or row. Copy its ID for --inspect-canopy.", 16, "#84ddf7"),
+    out += [f'<g transform="translate(666 1092)" color="#ffa879">{glyph["lamp"]}</g>',
+            text(682, 1098, "Lamp bowl"),
+            text(844, 1098, "Hover or focus a pivot or row. Use blue IDs with --inspect-canopy.", 16, "#84ddf7"),
             text(40, 1143, "Circles show resting selection radii. Arrows show each creature’s facing relative to camp. The dashed circle marks leash distance.", 17),
             text(40, 1178, "Distances run from each captured pivot to the nearest resting slot in that camp. Check visibility, clearance and return paths in play.", 16, MUTED), "</g>"]
     return "\n".join([*out, "</svg>", ""])

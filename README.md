@@ -95,11 +95,13 @@ The report lists the captured local transform, world pivot and two nearest break
 
 Use the full ID when discussing a change. The slot belongs to the read-only scene capture. At startup the game can hide individual trees to clear buildings. Check the actual crown, sight lines and movement in play before recommending a replacement.
 
-### Inspect the canopy around a camp
+### Inspect trees and lamps around a camp
 
-In `camps.svg`, the inset below each formation shows tree pivots within 28 m of camp center. All four insets share a scale and face up relative to each camp. Blue numbers identify decorative trees. Green triangles mark breakable trees.
+In `camps.svg`, the inset below each formation shows pivots within 28 m of camp center. All four insets share a scale and face up relative to each camp. Blue numbers identify decorative trees. Green triangles mark breakable trees. Orange diamonds mark lamp bowls in both views.
 
 Hover a blue marker or press Tab to focus its row. The line leads to the nearest resting slot in that camp. Rows are ordered by this horizontal distance, measured from pivot to slot center. Copy the full scene ID into `python -I -B preview.py --inspect-canopy ID` to inspect the captured transform. Check crown visibility and movement clearance in play.
+
+Hover or focus a lamp row to link the bowl pivot to its nearest resting slot. The row shows the horizontal distance, both captured actor IDs and the sphere pivot’s height above the bowl pivot. The preview pairs a single bowl with a single sphere directly above it at the same world XY. Missing or ambiguous matches have no height reading. These are pivot measurements. Check the actual silhouettes and clearance in play.
 
 ### Compare opposite camps
 
