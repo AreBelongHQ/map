@@ -166,6 +166,8 @@ The water package also contains older paving materials. Use the road package for
 
 Use `lanterns` for relative bridge fixtures and `riverBeds` for nine mirrored shore groups. Along and across use the midlane diagonal. The game samples the terrain for height.
 
+Hover over a bridge lantern dot or use Tab to focus its row in `crossing.svg`. The gold ring marks the pivot. The readout shows its world coordinates and horizontal offset from its parent in centimeters. Yaw and scale are relative to the parent. The dot size stays fixed as the mesh changes.
+
 In `crossing.svg`, hover over a shelf row or focus it with Tab to highlight its four rock circles. Rise is the height above the sampled ground. The number below the plan is the smallest horizontal gap from a rock circle to the rotated deck footprint. Positive means separated, zero means touching and negative means overlap. Use this to compare edits. The measurement excludes foliage, irregular stone edges and the waterline. Verify the actual silhouettes in play.
 
 Add decorative objects by key under `environment.props`. Props neither block movement nor grant vision. Omit `material` to keep the mesh finish, as in the fern below. Only `UnderstoryV22` meshes accept the optional `M_ForestUnderstory` override at slot zero. Keep the built-in finish on `BridgeLanternsV2` meshes to avoid leaf cutouts on the lanterns.

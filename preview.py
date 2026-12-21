@@ -594,11 +594,12 @@ def crossing(doc, actors):
             text(115, 806, "EMBER", 18, TEAM["ember"], 700, "middle", 2),
             text(765, 151, "AZURE", 18, TEAM["azure"], 700, "middle", 2),
             text(cx, cy + 6, f"{2*hx/100:g} × {2*hy/100:g} m", 17, PAPER, 700, "middle")]
-    table = ['<style>.shelf .link{opacity:0;pointer-events:none}'
-             '.shelf:hover .link,.shelf:focus .link{opacity:1}'
-             'svg:has(.shelf:hover) .shelf:focus:not(:hover) .link{opacity:0}'
-             '.shelf:hover .row,.shelf:focus .row{fill:#224651;stroke:#ffd77e}'
-             '.shelf:focus{outline:none}</style>',
+    table = ['<style>:is(.shelf,.lantern) .link{opacity:0;pointer-events:none}'
+             ':is(.shelf,.lantern):is(:hover,:focus) .link{opacity:1}'
+             ':is(.shelf,.lantern):is(:hover,:focus) .row{fill:#224651;stroke:#ffd77e}'
+             ':is(.shelf,.lantern):focus{outline:none}'
+             'svg:has(:is(.shelf,.lantern):hover) :focus:not(:hover) .link{opacity:0}'
+             'svg:has(:is(.shelf,.lantern):hover) :focus:not(:hover) .row{fill:transparent;stroke:#a1b8c2}</style>',
              text(880, 36, "MIRRORED SHELVES    /    CM", 14, GOLD, 700, spacing=2)]
     columns = (905, 980, 1056, 1127, 1183, 1250)
     for x, label in zip(columns, ("ID", "Along", "Across", "Rock R", "Rise", "Leaf")):
@@ -633,15 +634,33 @@ def crossing(doc, actors):
         table += [text(251, 880, detail, 16, GOLD, 600), '</g></g>']
     out.extend(blooms)
     table += [line(880, 392, 1260, 392),
-              text(880, 430, "BRIDGE LANTERNS    /    XYZ SCALE", 14, GOLD, 700, spacing=1.5)]
+              text(880, 420, "BRIDGE LANTERNS", 14, GOLD, 700, spacing=1.5),
+              text(880, 449, "ID", 15, MUTED, 600),
+              text(1034, 449, "Local yaw", 15, MUTED, 600, "end"),
+              text(1254, 449, "XYZ scale", 15, MUTED, 600, "end")]
     for i, (key, obj) in enumerate(sorted(env["lanterns"].items())):
         base, tf = actors[obj["parent"]], obj["transform"]
-        p = world(base["positionCm"], base["rotationDeg"][1], tf["positionCm"], base["scale"])
+        origin = base["positionCm"]
+        p = world(origin, base["rotationDeg"][1], tf["positionCm"], base["scale"])
+        x, y = xy(p)
+        dx, dy = p[0] - origin[0], p[1] - origin[1]
+        local_yaw = tf["rotationDeg"][1]
         tint = TEAM["ember" if "Ember" in obj["asset"] else "azure"]
-        scale = "   ×   ".join(f"{n:g}" for n in tf["scale"])
-        table += [text(880, 468+i*31, key, 16, tint, 600),
-                  text(1258, 468+i*31, scale, 16, PAPER, 600, "end")]
-        out.append(point(p, f"{key}   •   {scale}", f'<circle r="8" stroke="#fff2d0" fill="{tint}"/>'))
+        scale = " × ".join(f"{n:g}" for n in tf["scale"])
+        detail = (f"{key}    •    World XYZ ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f}) cm"
+                  f"    •    Local yaw {local_yaw:g}°    •    ΔXY ({dx:+.2f}, {dy:+.2f}) cm"
+                  f"    •    {math.hypot(dx, dy):.2f} cm from parent in XY")
+        tip = escape(f"{detail}. Parent {obj['parent']}. XYZ scale {scale}.")
+        row = 478 + 31*i
+        table += [f'<g class="lantern" tabindex="0" aria-label="{tip}"><title>{tip}</title>',
+                  f'<rect class="row" x="872" y="{row-22}" width="390" height="30" rx="5" fill="transparent"/>',
+                  text(880, row, key, 16, tint, 600),
+                  text(1034, row, f"{round(local_yaw, 2) or 0:g}°", 15, PAPER, 600, "end"),
+                  text(1254, row, scale, 15, PAPER, 600, "end"),
+                  f'<circle class="pivot" cx="{x:.2f}" cy="{y:.2f}" r="8" stroke="#fff2d0" fill="{tint}"/>',
+                  '<g class="link" aria-hidden="true">',
+                  f'<circle cx="{x:.2f}" cy="{y:.2f}" r="14" fill="none" stroke="{GOLD}" stroke-width="3"/>',
+                  text(251, 880, detail, 15, GOLD, 600), '</g></g>']
     count = 0
     for key, prop in sorted(env["props"].items()):
         p = prop["transform"]["positionCm"]
@@ -650,12 +669,13 @@ def crossing(doc, actors):
             out.append(point(p, key, '<path d="M-7 0H7 M0 -7V7" stroke="white" stroke-width="3"/>'))
             count += 1
     out += ['</g>', *table, line(880, 592, 1260, 592),
-            text(880, 630, "HOVER OR TAB THROUGH SHELF ROWS", 14, GOLD, 700, spacing=1),
+            text(880, 630, "HOVER OR TAB THROUGH BOTH TABLES", 14, GOLD, 700, spacing=1),
             text(880, 668, "Grey discs show the rock radius.", 16, "#ccc5d3"),
             text(880, 699, "Green rings show the leaf parameter.", 16, LEAF),
             text(880, 730, "Pink centers indicate flowers.", 16, "#ff8694"),
             text(880, 761, f"White crosses mark prop centers ({count}).", 16),
             text(880, 792, "Gold edges trace the deck collider.", 16, GOLD),
+            text(880, 823, "Lantern dots mark world pivots.", 16, MUTED),
             line(40, 874, 40+500*zoom, 874, PAPER, 3), text(143, 880, "5 m", 15),
             text(40, 916, "X points up and Y points right. Hover for coordinates. Check terrain contact, visibility and pathfinding in Unreal.", 16, MUTED)]
     return "\n".join([*out, *field, "</svg>", ""])

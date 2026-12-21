@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 24,
+  "revision": 25,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1658,9 +1658,9 @@
         "asset": "/Game/AreBelongMOBA/BridgeLanternsV2/SM_EmberBridgeForge.SM_EmberBridgeForge",
         "script": "bridge.lantern",
         "transform": {
-          "positionCm": [0, 0, 108.335],
+          "positionCm": [22, 22, 108.335],
           "rotationDeg": [0, 0, 0],
-          "scale": [0.86, 0.86, 0.93]
+          "scale": [0.64, 0.64, 0.81]
         }
       },
       "bridge.116": {
@@ -1668,9 +1668,9 @@
         "asset": "/Game/AreBelongMOBA/BridgeLanternsV2/SM_AzureTideLantern.SM_AzureTideLantern",
         "script": "bridge.lantern",
         "transform": {
-          "positionCm": [0, 0, 108.335],
-          "rotationDeg": [0, 0, 0],
-          "scale": [0.86, 0.86, 0.93]
+          "positionCm": [22, 22, 108.335],
+          "rotationDeg": [0, -95, 0],
+          "scale": [0.64, 0.64, 0.81]
         }
       },
       "bridge.118": {
@@ -1680,7 +1680,7 @@
         "transform": {
           "positionCm": [0, 0, 108.335],
           "rotationDeg": [0, 0, 0],
-          "scale": [0.86, 0.86, 0.93]
+          "scale": [0.64, 0.64, 0.81]
         }
       },
       "bridge.120": {
@@ -1689,8 +1689,8 @@
         "script": "bridge.lantern",
         "transform": {
           "positionCm": [0, 0, 108.335],
-          "rotationDeg": [0, 0, 0],
-          "scale": [0.86, 0.86, 0.93]
+          "rotationDeg": [0, 95, 0],
+          "scale": [0.64, 0.64, 0.81]
         }
       }
     },
