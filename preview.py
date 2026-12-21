@@ -2,7 +2,7 @@
 
     python -I -B map/preview.py path/to/empty/output
 
-Open ashlar.svg and crossing.svg in a browser. Hover markers for IDs and cm.
+Open ashlar.svg, crossing.svg and sides.svg in a browser. Hover markers for IDs and cm.
 The overview uses world scale. Camp details enlarge that same XY
 projection. The plate does not infer terrain, navigation, sight or lane paths.
 """
@@ -318,6 +318,74 @@ def crossing(doc, actors):
     return "\n".join([*out, "</svg>", ""])
 
 
+def sides(doc, actors):
+    """Show both v47 side decks at the same scale, with north fixed to +X."""
+    zoom = .128
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="930" viewBox="0 0 1540 930" '
+           'font-family="Segoe UI, Arial, sans-serif">',
+           '<title>Ember Coast • Side crossing placements</title>',
+           '<rect width="1540" height="930" fill="#0a151e"/>',
+           text(40, 38, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
+           text(38, 86, "Side crossings", 36, weight=700),
+           text(1500, 82, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end")]
+    # The capture stores component transforms in world space and reed instances locally.
+    reeds = actors["Actor_37"]["components"][0]
+    markers = []
+    for slot, t in sorted(reeds["instances"].items()):
+        pos = world(reeds["positionCm"], reeds["rotationDeg"][1], t["positionCm"], reeds["scale"])
+        markers.append((pos, "Actor_37." + slot, "reed"))
+    for actor, data in sorted(actors.items()):
+        for c in data["components"]:
+            if c.get("mesh", "").split(".")[-1] in ("SM_SilverShelf_A", "SM_SilverShelf_B"):
+                markers.append((c["positionCm"], actor, "shelf"))
+    for key, prop in sorted(doc["environment"]["props"].items()):
+        markers.append((prop["transform"]["positionCm"], key, "prop"))
+
+    glyphs = {
+        "reed": '<circle r="4.5" fill="#77cfb1" stroke="#092b2e" stroke-width="1.5"/>',
+        "shelf": '<rect x="-4" y="-4" width="8" height="8" fill="#a1b8c2" stroke="#132430"/>',
+        "prop": '<path d="M-5 0H5 M0 -5V5" stroke="white" stroke-width="2.5"/>',
+    }
+    for cx, suffix, name in ((396, 18, "Northwest"), (1144, 17, "Southeast")):
+        deck = actors[f"StaticMeshActor_{suffix}"]["components"][0]
+        origin, yaw = deck["positionCm"], deck["rotationDeg"][1]
+
+        def xy(p):
+            return cx + zoom*(p[1]-origin[1]), 479 - zoom*(p[0]-origin[0])
+
+        out += [text(cx-356, 139, name, 21, PAPER, 650),
+                f'<rect x="{cx-356}" y="159" width="712" height="640" rx="12" fill="#102631"/>']
+        for cm in range(-2500, 2501, 500):
+            offset = cm * zoom
+            out.append(line(cx+offset, 159, cx+offset, 799))
+            if abs(cm) < 2500:
+                out.append(line(cx-356, 479+offset, cx+356, 479+offset))
+        hx, hy = [50 * n for n in deck["scale"][:2]]
+        corners = [xy(world(origin, yaw, (x, y, 0)))
+                   for x, y in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
+        path = " ".join(f"{x:.2f},{y:.2f}" for x, y in corners)
+        out += [f'<polygon points="{path}" fill="#645e54" stroke="{GOLD}" stroke-width="2">'
+                f'<title>StaticMeshActor_{suffix} • Deck collider</title></polygon>',
+                text(cx, 485, f"{hx/50:g} × {hy/50:g} m", 17, PAPER, 650, "middle")]
+        count = 0
+        for p, label, kind in markers:
+            x, y = xy(p)
+            if abs(x-cx) > 348 or abs(y-479) > 312:
+                continue
+            tip = escape(f"{label}   •   X {p[0]:.1f}   Y {p[1]:.1f}   Z {p[2]:.1f} cm")
+            out.append(f'<g transform="translate({x:.2f} {y:.2f})"><title>{tip}</title>{glyphs[kind]}</g>')
+            if kind == "prop":
+                count += 1
+        out.append(text(cx+356, 139, f"{count} editable prop centers", 16, MUTED, 500, "end"))
+    for x, key, label in ((46, "prop", "Editable prop"), (258, "reed", "Captured reed"), (480, "shelf", "Silver shelf")):
+        out += [f'<g transform="translate({x} 845)">{glyphs[key]}</g>', text(x+16, 851, label)]
+    out += [line(690, 845, 740, 845, GOLD, 2), text(756, 851, "Deck collider"),
+            line(1390, 845, 1390+500*zoom, 845, PAPER, 3), text(1465, 851, "5 m"),
+            text(40, 899, "X points up and Y points right. Hover for IDs and coordinates. "
+                 "Markers show centers only. Check slopes, sight and movement in game.", 16, MUTED)]
+    return "\n".join([*out, "</svg>", ""])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New or empty directory outside the map repository")
@@ -328,7 +396,7 @@ def main():
     api["validate"](ROOT)
     doc = json.loads((ROOT / "ashlar/map.json").read_bytes())
     actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
-    images = {"ashlar": render(doc), "crossing": crossing(doc, actors)}
+    images = {"ashlar": render(doc), "crossing": crossing(doc, actors), "sides": sides(doc, actors)}
     dest.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         path = dest / (name + ".svg")

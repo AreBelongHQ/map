@@ -16,7 +16,13 @@ python -I -B validate.py
 python -I -B preview.py ../map-preview
 ```
 
-Open `ashlar.svg` for the battlefield and `crossing.svg` for mid. Use a new output directory for repeat previews. The close-up shows the captured deck footprint, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground, skips out-of-range hits and generates the actual silhouettes. Confirm contact, visibility and paths in play.
+Open the generated SVGs in a browser. Use a new output directory for repeat previews.
+
+- `ashlar.svg` shows the whole battlefield and camp formations.
+- `crossing.svg` shows the mid deck, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground and generates the actual silhouettes.
+- `sides.svg` compares both outer bridges at the same scale. Hover over a marker for its ID and coordinates. White crosses mark editable props. Dots and squares mark captured reed and shelf centers.
+
+Confirm terrain contact, visibility and paths in play.
 
 ## Before you contribute
 
