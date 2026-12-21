@@ -2,6 +2,7 @@
 
     python -I -B map/preview.py path/to/empty/output
     python -I -B map/preview.py --check-homes path/to/observed.json
+    python -I -B map/preview.py --check-camp-pairs
 
 Open ashlar.svg, crossing.svg, sides.svg, camps.svg and bases.svg in a browser. Hover markers for IDs and cm.
 Use camp-homes.json as the reference for an observed spawn or return.
@@ -47,6 +48,45 @@ def camp_homes(doc):
             pos, facing = camp_home(camp, member)
             poses[key] = {"positionCm": list(pos), "yawDeg": facing}
     return {"phase": "reference", "poses": poses}
+
+
+def camp_pair_differences(doc):
+    """Compare opposite formations after validation. The second camp is measured against the first."""
+    camps = {camp["id"]: camp for camp in doc["camps"]}
+    differences = []
+
+    def compare_pose(label, first, second):
+        (x, y, z), yaw = first
+        pos, facing = second
+        # A half-turn around world Z reverses X and Y but preserves height.
+        dx, dy, dz = pos[0]+x, pos[1]+y, pos[2]-z
+        distance = math.hypot(dx, dy, dz)
+        turn = math.remainder(facing - yaw - 180, 360)
+        # Allow only for roundoff in the world transforms.
+        if distance > 1e-8:
+            differences.append(f"{label}  position off by {distance:.8g} cm "
+                               f"(XYZ {dx:+.8g}, {dy:+.8g}, {dz:+.8g} cm)")
+        if abs(turn) > 1e-8:
+            differences.append(f"{label}  facing off by {turn:+.8g} deg")
+
+    def compare_fields(label, first, second, fields):
+        for field in fields:
+            if first[field] != second[field]:
+                differences.append(f"{label}  {field} differs ({first[field]} vs {second[field]})")
+
+    for a, b in (("moss", "shale"), ("cinder", "heather")):
+        first, second = camps[a], camps[b]
+        pair = f"{a} -> {b}"
+        compare_pose(pair, (first["positionCm"], first["yawDeg"]), (second["positionCm"], second["yawDeg"]))
+        compare_fields(pair, first, second, ("scale", "respawnSeconds", "leashCm"))
+        counterparts = {member["slotId"]: member for member in second["members"]}
+        for member in sorted(first["members"], key=lambda m: m["slotId"]):
+            slot = member["slotId"]
+            other = counterparts[slot]
+            label = f"{a}.{slot} -> {b}.{slot}"
+            compare_pose(label, camp_home(first, member), camp_home(second, other))
+            compare_fields(label, member, other, ("unitType", "scale", "index", "role"))
+    return differences
 
 
 def check_homes(reference, sample, api):
@@ -646,10 +686,21 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("output", nargs="?", type=Path, help="New or empty directory outside the map repository")
     mode.add_argument("--check-homes", type=Path, metavar="FILE", help="Check observed world poses without writing files")
+    mode.add_argument("--check-camp-pairs", action="store_true",
+                      help="Compare opposite camp formations without writing files")
     args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
-    api["validate"](ROOT)
-    doc = json.loads((ROOT / "ashlar/map.json").read_bytes())
+    try:
+        api["validate"](ROOT)
+        doc = json.loads((ROOT / "ashlar/map.json").read_bytes())
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OSError, RecursionError) as error:
+        parser.error(f"Map validation failed. {error}")
+    if args.check_camp_pairs:
+        differences = camp_pair_differences(doc)
+        if differences:
+            parser.exit(1, "The map is valid. Camp pairs differ after a half-turn.\n" + "\n".join(differences) + "\n")
+        print("Both camp pairs align after a half-turn. Check terrain, vision and balance in play.")
+        return
     homes = camp_homes(doc)
     if args.check_homes:
         try:
