@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "mapId": "ashlar",
-  "revision": 30,
+  "revision": 31,
   "shops": {
     "shop.nw": {
       "anchor": "shop.nw.beacon",
