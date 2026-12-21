@@ -276,7 +276,8 @@ def structures(name, doc, actors, assets):
             vector(point, -680, 680, team + " seat")
             check(point[2] == 0 and all(sign * x > 0 for x in point[:2])
                   and 500 <= math.hypot(*point[:2]) <= 680, team + " seat outside arrival area")
-        separated([(p, 34) for p in seats.values()], team)
+        check(all(math.dist(a[:2], b[:2]) > 200 for a, b in combinations(seats.values(), 2)),
+              team + " player seats must be more than 200 cm apart")
 
         # Classic stores the melee actor already offset. Ashlar stores the midpoint.
         mid, edge = (10650, 9125) if name == "classic" else (11000, 8700)
