@@ -563,14 +563,85 @@ def sides(doc, actors):
                       f'<rect width="1540" height="{height}" fill="#0a151e"/>', *out, "</svg>", ""])
 
 
+CAMP_SURVEY_CM = 2800
+
+
+def clearing_canopies(camp, trees):
+    """Order pivots by horizontal distance to their nearest resting slot in this camp."""
+    homes = [(m["slotId"], camp_home(camp, m)[0]) for m in camp["members"]]
+    rows = []
+    for key, pos in trees:
+        if math.dist(pos[:2], camp["positionCm"][:2]) <= CAMP_SURVEY_CM:
+            gap, slot, home = min((math.dist(pos[:2], p[:2]), name, p) for name, p in homes)
+            rows.append((gap, key, pos, slot, home))
+    return sorted(rows)
+
+
+def clearing_inset(camp, rows, fixed, glyph, x, y, height):
+    """Keep the formation crop intact and add an aligned survey of its surroundings."""
+    scale = 114 / CAMP_SURVEY_CM
+    cx, cy = x + 124, y + (height - 34) // 2
+    blue = "#84ddf7"
+
+    def point(pos):
+        delta = [a-b for a, b in zip(pos, camp["positionCm"])]
+        dx, dy, _ = world((0, 0, 0), -camp["yawDeg"], delta)
+        return round(cx + dy*scale, 3), round(cy - dx*scale, 3)
+
+    out = [line(x+18, y, x+698, y),
+           f'<circle cx="{cx}" cy="{cy}" r="114" fill="#0b1e2b" stroke="#416171"/>',
+           line(cx-114, cy, cx+114, cy), line(cx, cy-114, cx, cy+114),
+           text(x+248, y+34, "DECORATIVE CANOPY", 13, blue, 700, spacing=1.2),
+           text(x+696, y+34, "NEAREST SLOT   /   XY", 13, MUTED, 650, "end", 1),
+           text(cx, cy+145, f"{CAMP_SURVEY_CM/100:g} m radius", 14, MUTED, 600, "middle")]
+    for key, pos, kind in fixed:
+        if kind == "tree" and math.dist(pos[:2], camp["positionCm"][:2]) <= CAMP_SURVEY_CM:
+            u, v = point(pos)
+            out.append(f'<g transform="translate({u} {v})"><title>Breakable tree • {escape(key)}</title>'
+                       f'{glyph[kind]}</g>')
+    for m in camp["members"]:
+        u, v = point(camp_home(camp, m)[0])
+        out.append(f'<circle cx="{u}" cy="{v}" r="3" fill="{GOLD if m["index"] == 0 else CAMP}"/>')
+    if not rows:
+        out.append(text(x+248, y+74, "No decorative pivots in range.", 16, MUTED))
+    for n, (gap, key, pos, slot, home) in enumerate(rows, 1):
+        u, v = point(pos)
+        target = point(home)
+        baseline = y + 39 + 34*n
+        command = f"--inspect-canopy {key}"
+        info = (f"{key} • World XYZ " + ", ".join(f"{a:.1f}" for a in pos)
+                + f" cm • {camp['id']}.{slot} at {gap:.1f} cm in XY • {command}")
+        out += [f'<g class="grove" tabindex="0" aria-label="{escape(info)}">',
+                f'<title>{escape(info)}</title>',
+                f'<rect x="{x+242}" y="{baseline-22}" width="458" height="32" rx="4" fill="transparent"/>',
+                '<g class="guide" pointer-events="none">',
+                line(u, v, *target, GOLD, 1.5),
+                f'<circle cx="{target[0]}" cy="{target[1]}" r="5" fill="{GOLD}"/>', '</g>',
+                f'<circle cx="{u}" cy="{v}" r="8.5" fill="#102631" stroke="currentColor" stroke-width="1.6"/>',
+                text(u, v+4, n, 11, "currentColor", 700, "middle"),
+                text(x+250, baseline, n, 14, "currentColor", 700),
+                text(x+272, baseline, key, 13, PAPER),
+                text(x+626, baseline, slot.title(), 14, MUTED, 500, "end"),
+                text(x+696, baseline, f"{gap/100:.2f} m", 14, "currentColor", 650, "end"), '</g>']
+    return out
+
+
 def clearings(doc, actors):
     """Compare the four formations with the positive local X axis pointing up."""
     camps = sorted(doc["camps"], key=lambda c: c["actor"])
     zoom = 198 / max(1500, *(c["leashCm"] for c in camps))
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1210" viewBox="0 0 1540 1210" '
+    trees = [(key, p) for key, _, _, p in canopy_instances(actors)]
+    surveys = [clearing_canopies(c, trees) for c in camps]
+    extra = max(320, 74 + 34 * max(map(len, surveys)))
+    height = 1210 + 2*extra
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="{height}" viewBox="0 0 1540 {height}" '
            'font-family="Segoe UI, Arial, sans-serif">',
            '<title>Ember Coast • Jungle camps in local coordinates</title>',
-           '<rect width="1540" height="1210" fill="#0a151e"/>',
+           f'<rect width="1540" height="{height}" fill="#0a151e"/>',
+           '<style>.grove{color:#84ddf7}.grove .guide{opacity:0}'
+           '.grove:hover,.grove:focus{color:#ffd77e}.grove:hover .guide,.grove:focus .guide{opacity:1}'
+           '.grove:hover rect,.grove:focus rect{fill:#204353}'
+           '.grove:focus{outline:none}.grove:focus rect{stroke:#ffd77e;stroke-width:1.5}</style>',
            text(40, 40, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
            text(39, 85, "Jungle clearings", 36, weight=700),
            text(1500, 50, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
@@ -593,10 +664,10 @@ def clearings(doc, actors):
         "prop": '<path d="M-5 0H5M0 -5V5" stroke="white" stroke-width="2.4"/>',
     }
     for index, camp in enumerate(camps):
-        cx, cy = 268 + index % 2 * 744, 345 + index // 2 * 470
+        cx, cy = 268 + index % 2 * 744, 345 + index // 2 * (470 + extra)
         origin, yaw = camp["positionCm"], camp["yawDeg"]
         r = camp["leashCm"] * zoom
-        out += [f'<rect x="{cx-228}" y="{cy-224}" width="716" height="448" rx="12" fill="#102631"/>',
+        out += [f'<rect x="{cx-228}" y="{cy-224}" width="716" height="{448+extra}" rx="12" fill="#102631"/>',
                 line(cx, cy-206, cx, cy+206), line(cx-206, cy, cx+206, cy),
                 f'<circle cx="{cx}" cy="{cy}" r="{r:.3f}" fill="#c698ff" fill-opacity=".04" '
                 f'stroke="{CAMP}" stroke-width="1.5" stroke-dasharray="5 5"/>']
@@ -632,10 +703,14 @@ def clearings(doc, actors):
                     text(left+78, row, m["unitType"].replace("-", " ").title(), 16)]
         out += [line(left, cy+165, left+500*zoom, cy+165, PAPER, 3),
                 text(left+500*zoom+12, cy+171, "5 m", 16, MUTED)]
-    for x, key, label in ((46, "prop", "Editable prop"), (246, "tree", "Tree"), (372, "stone", "Root, slate or kiln")):
+        out += clearing_inset(camp, surveys[index], fixed, glyph, cx-228, cy+220, extra)
+    out.append(f'<g transform="translate(0 {2*extra})">')
+    for x, key, label in ((46, "prop", "Editable prop"), (240, "tree", "Breakable tree"),
+                          (440, "stone", "Root, slate or kiln")):
         out += [f'<g transform="translate({x} 1092)">{glyph[key]}</g>', text(x+16, 1098, label)]
-    out += [text(40, 1143, "Circles show resting selection radii. Arrows show each creature’s facing relative to camp. The dashed circle marks leash distance.", 17),
-            text(40, 1178, "Scenery marks are centers. Check mesh clearance, visibility and actual return paths in play.", 16, MUTED)]
+    out += [text(666, 1098, "Hover or focus a numbered pivot or row. Copy its ID for --inspect-canopy.", 16, "#84ddf7"),
+            text(40, 1143, "Circles show resting selection radii. Arrows show each creature’s facing relative to camp. The dashed circle marks leash distance.", 17),
+            text(40, 1178, "Distances run from each captured pivot to the nearest resting slot in that camp. Check visibility, clearance and return paths in play.", 16, MUTED), "</g>"]
     return "\n".join([*out, "</svg>", ""])
 
 

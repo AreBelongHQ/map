@@ -89,6 +89,12 @@ The report lists the captured local transform, world pivot and two nearest break
 
 Use the full ID when discussing a change. The slot belongs to the read-only scene capture. At startup the game can hide individual trees to clear buildings. Check the actual crown, sight lines and movement in play before recommending a replacement.
 
+### Inspect the canopy around a camp
+
+In `camps.svg`, the inset below each formation shows tree pivots within 28 m of camp center. All four insets share a scale and face up relative to each camp. Blue numbers identify decorative trees. Green triangles mark breakable trees.
+
+Hover a blue marker or press Tab to focus its row. The line leads to the nearest resting slot in that camp. Rows are ordered by this horizontal distance, measured from pivot to slot center. Copy the full scene ID into `python -I -B preview.py --inspect-canopy ID` to inspect the captured transform. Check crown visibility and movement clearance in play.
+
 ### Compare opposite camps
 
 Run `python -I -B preview.py --check-camp-pairs` to compare Moss with Shale and Cinder with Heather without writing files. After validation, the check rotates the first camp of each pair 180° around the map center. It compares world XYZ and facing for the anchors and matching slots, plus scale, unit type, index, role, leash and respawn time. Exit 0 means aligned, 1 reports differences in a valid map and 2 indicates invalid input. Art, biomes and rewards intentionally vary. Test visibility, routes and balance in play.
