@@ -5,6 +5,7 @@
     python -I -B map/preview.py --check-camp-pairs
     python -I -B map/preview.py --inspect-tree tree.001
     python -I -B map/preview.py --inspect-canopy Actor_30.HierarchicalInstancedStaticMesh.i00122
+    python -I -B map/preview.py --inspect-package AreBelongMOBA/MossOutcropV38
 
 Open ashlar.svg, crossing.svg, sides.svg, camps.svg, bases.svg, towers.svg and guardian.svg
 in a browser. Hover markers for IDs and cm.
@@ -1188,6 +1189,55 @@ def tree_report(doc, actors, homes, query):
     return "\n".join(lines)
 
 
+def package_report(doc, actors, catalog, package):
+    """Trace exact references in the two map documents. Never open a package path."""
+    if package not in catalog["packages"]:
+        raise ValueError("Unknown package. Use an exact key from packages in assets.json.")
+    source = catalog["packages"][package]
+    files = {}
+    by_key = {}
+    for key, asset in catalog["assets"].items():
+        if asset.get("package") == package:
+            name = asset["file"]
+            files[name] = by_key[key] = {
+                "key": key, "sha256": source["files"][name], "mapPaths": [], "sceneBindings": []
+            }
+
+    def visit(value, path):
+        if isinstance(value, (dict, list)):
+            items = value.items() if isinstance(value, dict) else enumerate(value)
+            for part, child in items:
+                visit(child, [*path, part])
+        elif isinstance(value, str) and value in by_key:
+            by_key[value]["mapPaths"].append(path)
+
+    visit(doc, [])
+    components = mesh_placements = slots = 0
+    for actor, row in actors.items():
+        for part in row["components"]:
+            mesh = part["mesh"]
+            materials = part["materials"]
+            if mesh not in by_key and not any(key in by_key for key in materials):
+                continue
+            components += 1
+            count = len(part["instances"]) if "instances" in part else 1
+            binding = {"actor": actor, "component": part["name"], "placements": count}
+            if mesh in by_key:
+                by_key[mesh]["sceneBindings"].append({**binding, "role": "mesh"})
+                mesh_placements += count
+            for slot, key in enumerate(materials):
+                if key in by_key:
+                    by_key[key]["sceneBindings"].append({**binding, "role": "material", "slot": slot})
+                    slots += 1
+
+    return {
+        "mapId": doc["mapId"], "revision": doc["revision"], "package": package, "cid": source["cid"],
+        "directMapReferences": sum(len(f["mapPaths"]) for f in files.values()),
+        "capturedComponents": components, "capturedMeshPlacements": mesh_placements,
+        "capturedMaterialSlots": slots, "files": files,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -1197,6 +1247,7 @@ def main():
                       help="Compare opposite camp formations without writing files")
     mode.add_argument("--inspect-tree", metavar="ID", help="Inspect a tree and its opposite without writing files")
     mode.add_argument("--inspect-canopy", metavar="ID", help="Inspect a captured tree instance by full scene ID")
+    mode.add_argument("--inspect-package", metavar="KEY", help="Print direct map and scene references as JSON")
     args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
     try:
@@ -1224,6 +1275,14 @@ def main():
         return
 
     actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
+    if args.inspect_package is not None:
+        try:
+            catalog = api["load"](ROOT / "assets.json")
+            report = package_report(doc, actors, catalog, args.inspect_package)
+        except (OSError, ValueError, RecursionError) as error:
+            parser.error(str(error))
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return
     if args.inspect_tree is not None or args.inspect_canopy is not None:
         try:
             if args.inspect_canopy is not None:
