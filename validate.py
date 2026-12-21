@@ -1,4 +1,4 @@
-"""Check the two map sources offline. Run with Python 3.11+, no packages required.
+"""Check Ember Coast on Ashlar offline. Run with Python 3.11+, no packages required.
 
 scene.json describes a baked Unreal level. Edit map.json for supported changes.
 Re-exporting a changed level also requires reviewing its baseline below.
@@ -35,10 +35,6 @@ BASE = {
         "bf587dd5d018bd6b9d1213802ee64de77f23971024a9f687734fc81a04b98a76",
         "e4d3160b0002e04e9942d077d4b457a0608e9382febdf5c8a478157f108ea87f",
         (677, 915, 10241), ("moss", "cinder", "shale", "heather")),
-    "classic": ("7_SiegeCrossings_ElderReach7",
-        "26b7330463ddb4939e1c2187653206dec9654a8078c86cdc03e18784dd481bad",
-        "24f104582d5b8f5e35bd0b8e0baefe243981cc9c317177de4abcb606171ddab3",
-        (478, 466, 9226), ("northwest-shale", "southeast-shale")),
 }
 XYZ = "positionCm rotationDeg scale"
 
@@ -279,8 +275,8 @@ def structures(name, doc, actors, assets):
         check(all(math.dist(a[:2], b[:2]) > 200 for a, b in combinations(seats.values(), 2)),
               team + " player seats must be more than 200 cm apart")
 
-        # Classic stores the melee actor already offset. Ashlar stores the midpoint.
-        mid, edge = (10650, 9125) if name == "classic" else (11000, 8700)
+        # Ashlar stores the midpoint between the two structures.
+        mid, edge = 11000, 8700
         for lane, suffix in enumerate(lanes):
             key = team + "." + suffix
             gate = gates[key]
@@ -324,7 +320,7 @@ def environment(name, env, assets, gates):
     fields(env, "surfaces lanterns riverBeds props", "environment")
     fields(env["surfaces"], "road water", "surfaces")
     for label, index, group in (("water", 192, "CalderaStonesV1796_03"),
-                                ("road", 190 if name == "classic" else 0, "CalderaStrataV1841_03")):
+                                ("road", 0, "CalderaStrataV1841_03")):
         s = env["surfaces"][label]
         fields(s, "actor slot material", label)
         check(s["actor"] == f"StaticMeshActor_{index}" and type(s["slot"]) is int and s["slot"] == 0,
@@ -333,7 +329,7 @@ def environment(name, env, assets, gates):
         check(assets[s["material"]]["package"] == "AreBelongMOBA/" + group, label + " wrong surface group")
 
     lamps = env["lanterns"]
-    indices = (114, 116, 118, 120) if name == "ashlar" else ()
+    indices = (114, 116, 118, 120)
     fields(lamps, {f"bridge.{i}" for i in indices}, "bridge lanterns")
     for i in indices:
         lamp = lamps[f"bridge.{i}"]
@@ -377,8 +373,10 @@ def environment(name, env, assets, gates):
 
 
 def validate(root: Path):
-    """Inspect the five fixed JSON files. Never follow links or run map scripts."""
+    """Inspect the three fixed JSON files. Never follow links or run map scripts."""
     root = Path(root).resolve(strict=True)
+    check({p.relative_to(root).as_posix() for p in root.glob("*/map.json")} == {"ashlar/map.json"},
+          "Ashlar must be the only arena")
     assets = catalog(load(root / "assets.json"))
     for name, (suffix, *_) in BASE.items():
         try:
@@ -401,4 +399,4 @@ if __name__ == "__main__":
         validate(ROOT)
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, OSError, RecursionError) as error:
         sys.exit(f"Map validation failed: {error}")
-    print("Ashlar and Classic JSON passed. Asset bytes and navigation require the game build checks.")
+    print("Ashlar JSON passed. Asset bytes and navigation require the game build checks.")

@@ -2,8 +2,8 @@
 
     python -I -B map/preview.py path/to/empty/output
 
-Open ashlar.svg and classic.svg in a browser. Hover markers for IDs and cm.
-The overview uses a shared world scale. Camp details enlarge that same XY
+Open ashlar.svg in a browser. Hover markers for IDs and cm.
+The overview uses world scale. Camp details enlarge that same XY
 projection. The plate does not infer terrain, navigation, sight or lane paths.
 """
 import argparse
