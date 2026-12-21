@@ -47,7 +47,7 @@ def actor_parts(actors, assets, doc):
             yield key, part
 
 
-def capture(*, single=False):
+def sources():
     api["validate"](ROOT)
     registry = load(ROOT / "assets.json")
     scene = load(ROOT / "ashlar/scene.json")
@@ -55,11 +55,16 @@ def capture(*, single=False):
     identity = dict(schemaVersion=1, mapId=doc["mapId"], revision=doc["revision"],
                     level=scene["level"], levelSha256=scene["levelSha256"], mapSha256=digest(doc),
                     sceneSha256=digest(scene), registrySha256=digest(registry))
+    return identity, registry, scene["actors"], doc
+
+
+def capture(*, single=False):
+    identity, registry, actors, doc = sources()
     if single:
-        parts = dict(actor_parts(scene["actors"], registry["assets"], doc))
+        parts = dict(actor_parts(actors, registry["assets"], doc))
         return dict(identity, schemaVersion=2), registry, parts
     parts = {}
-    for owner, actor in scene["actors"].items():
+    for owner, actor in actors.items():
         for part in actor["components"]:
             if (re.fullmatch(r"HierarchicalInstancedStaticMesh[0-9]*", part["name"])
                     and part.get("collision") == "NO_COLLISION" and part.get("instances")
@@ -69,6 +74,33 @@ def capture(*, single=False):
                         and registry["assets"][slot].get("file", "").startswith(("M_", "MI_"))):
                     parts[owner + "." + part["name"]] = part
     return identity, registry, parts
+
+
+def file_hash(registry, ref):
+    asset = registry["assets"][ref]
+    return registry["packages"][asset["package"]]["files"][asset["file"]]
+
+
+def replacement_source():
+    identity, registry, actors, doc = sources()
+    # Check every captured use, including meshes on ineligible actors.
+    slots = {}
+    for actor in actors.values():
+        for part in actor["components"]:
+            slots.setdefault(part["mesh"], set()).add(len(part["materials"]))
+    single_slot = {mesh for mesh, counts in slots.items() if counts == {1}}
+    parts = {key: p for key, p in actor_parts(actors, registry["assets"], doc)
+             if p["mesh"] in single_slot}
+    # A proposed package can rename known bytes. Preserve the original slot and role constraints.
+    excluded = {"mesh": set(), "material": set()}
+    for ref, asset in registry["assets"].items():
+        if "file" in asset:
+            sha = file_hash(registry, ref)
+            if ref not in single_slot or not asset["file"].startswith("SM_"):
+                excluded["mesh"].add(sha)
+            if not asset["file"].startswith(("M_", "MI_")):
+                excluded["material"].add(sha)
+    return dict(identity, schemaVersion=3), registry, parts, excluded
 
 
 def template(folder):
@@ -83,15 +115,28 @@ def placement(part):
     return {k: part[k] for k in api["XYZ"].split()}
 
 
-def actor_template(folders):
-    identity, registry, parts = capture(single=True)
+def binding(part):
+    return dict(mesh=part["mesh"], material=part["materials"][0], transform=placement(part))
+
+
+def actor_rows(folders, registry, parts, make_row):
     actors = {}
     for folder in folders:
-        matches = {key: placement(p) for key, p in parts.items()
+        matches = {key: make_row(p) for key, p in parts.items()
                    if registry["assets"][p["mesh"]]["package"] == folder}
         check(matches, "no eligible actors for " + folder)
         actors.update(matches)
-    return dict(identity, actors=actors)
+    return actors
+
+
+def actor_template(folders):
+    identity, registry, parts = capture(single=True)
+    return dict(identity, actors=actor_rows(folders, registry, parts, placement))
+
+
+def replacement_template(folders):
+    identity, registry, parts, _ = replacement_source()
+    return dict(identity, actors=actor_rows(folders, registry, parts, binding), packages={})
 
 
 def extend(registry, packages):
@@ -111,11 +156,15 @@ def extend(registry, packages):
     return api["catalog"](registry)
 
 
-def states(part, change, assets):
-    fields(change, "mesh material scales", "group")
+def validate_bindings(change, assets):
     for field, prefix in (("mesh", "SM_"), ("material", ("M_", "MI_"))):
         check(isinstance(change[field], str), "expected asset name")
         api["ref"](assets, change[field], prefix, field)
+
+
+def states(part, change, assets):
+    fields(change, "mesh material scales", "group")
+    validate_bindings(change, assets)
     original = part["instances"]
     modified = original.copy()
     restore = {}
@@ -139,22 +188,31 @@ def validate_header(recipe, identity, keys):
         check(type(recipe[key]) is type(expected) and recipe[key] == expected, "stale or invalid " + key)
 
 
+def package_records(rows, registry, assets, proposed):
+    packages = {}
+    for row in rows.values():
+        for state in (row["before"], row["after"]):
+            for ref in (state["mesh"], state["material"]):
+                folder = assets[ref]["package"]
+                packages[folder] = registry["packages"][folder]
+    check(proposed.keys() <= packages.keys(), "unused package")
+    return packages
+
+
 def plan(recipe):
     if type(recipe) is dict and "actors" in recipe:
+        if recipe.get("schemaVersion") == 3:
+            return replacement_plan(recipe)
         return actor_plan(recipe)
     identity, registry, parts = capture()
     validate_header(recipe, identity, ["groups", "packages"])
     assets = extend(registry, recipe["packages"])
     check(type(recipe["groups"]) is dict and recipe["groups"], "expected one or more groups")
-    groups, packages = {}, {}
+    groups = {}
     for key, change in recipe["groups"].items():
         check(key in parts, "unknown or ineligible group")
-        group = groups[key] = states(parts[key], change, assets)
-        for state in (group["before"], group["after"]):
-            for ref in (state["mesh"], state["material"]):
-                folder = assets[ref]["package"]
-                packages[folder] = registry["packages"][folder]
-    check(recipe["packages"].keys() <= packages.keys(), "unused package")
+        groups[key] = states(parts[key], change, assets)
+    packages = package_records(groups, registry, assets, recipe["packages"])
     return dict(identity, packages=packages, groups=groups)
 
 
@@ -179,12 +237,39 @@ def actor_plan(recipe):
     return dict(identity, actors=actors, packages=packages)
 
 
+def replacement_plan(recipe):
+    identity, registry, parts, excluded = replacement_source()
+    validate_header(recipe, identity, ["actors", "packages"])
+    assets = extend(registry, recipe["packages"])
+    changes = recipe["actors"]
+    check(type(changes) is dict and changes, "expected one or more actors")
+    actors = {}
+    for key, after in changes.items():
+        check(key in parts, "unknown or ineligible actor")
+        fields(after, "mesh material transform", key)
+        validate_bindings(after, assets)
+        for role, hashes in excluded.items():
+            check(file_hash(registry, after[role]) not in hashes,
+                  "registered asset role or slot count incompatible with " + role)
+        fields(after["transform"], api["XYZ"], key)
+        api["transform"](after["transform"], key, baked=True)
+        part = parts[key]
+        before = binding(part)
+        check(before != after, "omit unchanged actors")
+        actors[key] = dict(component=part["name"], collision=part["collision"],
+                           before=before, after=after)
+    packages = package_records(actors, registry, assets, recipe["packages"])
+    return dict(identity, actors=actors, packages=packages)
+
+
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     mode = args.add_mutually_exclusive_group(required=True)
     mode.add_argument("--template", metavar="MESH_PACKAGE")
     mode.add_argument("--actors", nargs="+", metavar="MESH_PACKAGE",
                       help="prepare a world placement template for standalone scenery")
+    mode.add_argument("--replace-actors", nargs="+", metavar="MESH_PACKAGE",
+                      help="review mesh, material and world placement for single-slot scenery")
     mode.add_argument("--plan", type=Path, metavar="RECIPE")
     args.add_argument("--output", type=Path, required=True, help="new JSON file outside this checkout")
     opts = args.parse_args()
@@ -192,6 +277,8 @@ def main():
     check(output.suffix == ".json" and not output.is_relative_to(ROOT), "choose an external JSON output")
     if opts.actors:
         data = actor_template(opts.actors)
+    elif opts.replace_actors:
+        data = replacement_template(opts.replace_actors)
     elif opts.template is not None:
         data = template(opts.template)
     else:

@@ -17,6 +17,8 @@ MILL = "AreBelongMOBA/MillraceV21"
 ARCH = "AreBelongMOBA/LowbankV274"
 WHEEL = "StaticMeshActor_23"
 SPILLWAY = "StaticMeshActor_278"
+BROOK = "AreBelongMOBA/SilverbrookV18"
+SHELF = "StaticMeshActor_172"
 
 
 class PlacementTests(unittest.TestCase):
@@ -93,6 +95,87 @@ class PlacementTests(unittest.TestCase):
         del self.move["rotationDeg"]
         with self.assertRaises(ValueError):
             plan(self.recipe)
+
+
+class ReplacementTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = scenery["replacement_template"]([BROOK, MILL])
+        cls.snapshot = scenery["replacement_source"]()
+
+    def setUp(self):
+        capture = patch.dict(plan.__globals__, replacement_source=lambda: deepcopy(self.snapshot))
+        capture.start()
+        self.addCleanup(capture.stop)
+        self.recipe = deepcopy(self.source)
+        self.row = self.recipe["actors"][SHELF]
+        self.recipe["actors"] = {SHELF: self.row}
+        self.row["transform"]["positionCm"][2] += 5
+
+    def test_replace_mesh_material_and_world_transform(self):
+        self.assertEqual(self.recipe["schemaVersion"], 3)
+        self.assertNotIn(WHEEL, self.source["actors"])
+        scene = json.loads((ROOT / "ashlar/scene.json").read_bytes())
+        old, = scene["actors"][SHELF]["components"]
+        self.row.update(mesh=f"/Game/{SOURCE}/SM_FracturedOutcrop_A_V38.SM_FracturedOutcrop_A_V38",
+                        material=f"/Game/{MILL}/M_MillOak.M_MillOak")
+        self.row["transform"].update(rotationDeg=[4, -10, 8], scale=[.9, 1, 1.2])
+        result = plan(self.recipe)
+        self.assertEqual(set(result["actors"]), {SHELF})
+        row = result["actors"][SHELF]
+        self.assertEqual(row["component"], old["name"])
+        self.assertEqual(row["collision"], "NO_COLLISION")
+        pose = {k: old[k] for k in ("positionCm", "rotationDeg", "scale")}
+        self.assertEqual(row["before"], dict(mesh=old["mesh"], material=old["materials"][0],
+                                             transform=pose))
+        self.assertEqual(row["after"], self.row)
+        packages = self.snapshot[1]["packages"]
+        self.assertEqual(result["packages"], {k: packages[k] for k in (BROOK, MILL, SOURCE)})
+        self.assertEqual(result, plan(self.recipe))
+
+    def test_scratch_package_validation_and_scope(self):
+        folder = "Review/Shelves"
+        package = deepcopy(self.snapshot[1]["packages"][BROOK])
+        self.recipe["packages"][folder] = package
+        with self.assertRaisesRegex(ValueError, "unused package"):
+            plan(self.recipe)
+        self.row["mesh"] = self.row["mesh"].replace(BROOK, folder)
+        self.assertEqual(plan(self.recipe)["packages"][folder], package)
+        with self.assertRaises(ValueError):
+            plan(dict(self.recipe, packages={}))
+        for change in ({"cid": ""}, {"files": {"SM_SilverShelf_A.uasset": "invalid"}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                plan(dict(self.recipe, packages={folder: dict(package, **change)}))
+
+    def test_renamed_assets_keep_registered_roles_and_slot_constraints(self):
+        folder = "Review/Shelves"
+        packages = self.snapshot[1]["packages"]
+        self.recipe["packages"][folder] = deepcopy(packages[BROOK])
+        files = self.recipe["packages"][folder]["files"]
+        self.row["mesh"] = self.row["mesh"].replace(BROOK, folder)
+        for sha in (packages[MILL]["files"]["SM_MillwheelTimber.uasset"], files["M_WetSchist.uasset"]):
+            files["SM_SilverShelf_A.uasset"] = sha
+            with self.assertRaisesRegex(ValueError, "incompatible with mesh"):
+                plan(self.recipe)
+
+    def test_reject_stale_or_ineligible_actors(self):
+        for change in ({"mapSha256": ""}, {"schemaVersion": 3.0}, {"actors": {}},
+                       {"actors": {WHEEL: self.row}}, {"actors": {GROUP: self.row}},
+                       {"actors": {SHELF: self.source["actors"][SHELF]}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                plan(dict(self.recipe, **change))
+
+    def test_reject_invalid_roles_slots_and_placement(self):
+        pose = self.row["transform"]
+        for change in ({"mesh": self.row["material"]}, {"material": self.row["mesh"]},
+                       {"mesh": f"/Game/{MILL}/SM_MillwheelTimber.SM_MillwheelTimber"},
+                       {"mesh": "/Game/AreBelongMOBA/AbilityMarksV1/SM_Burst.SM_Burst"},
+                       {"material": [self.row["material"]]}, {"materials": []},
+                       {"component": "Other"}, {"collision": "QUERY_ONLY"},
+                       {"transform": {}}, {"transform": dict(pose, scale=[0, 1, 1])},
+                       {"transform": dict(pose, collision="QUERY_ONLY")}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                plan(dict(self.recipe, actors={SHELF: dict(self.row, **change)}))
 
 
 class SceneryTests(unittest.TestCase):

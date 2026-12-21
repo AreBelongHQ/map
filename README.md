@@ -76,6 +76,22 @@ This version 2 review format covers untagged single-component static mesh actors
 
 These files are for offline review. The game does not load them. Check ground contact, clearance, combat visibility and other uses of the actor before adoption. Preserve the original transform for rollback. Leave `scene.json` untouched.
 
+### Compare standalone scenery replacements
+
+Use `--replace-actors` for a version 3 review of mesh, material and world placement together. It uses the same actor eligibility rules as version 2 and requires a single material slot across all captured uses of each mesh.
+
+```sh
+python -I -B scenery.py --replace-actors AreBelongMOBA/SilverbrookV18 --output ../shelves.json
+```
+
+Keep only changed actor IDs in `actors`. Each row needs a full `mesh` key (`SM_`), one `material` key (`M_` or `MI_`) and a complete world `transform` with `positionCm`, `rotationDeg` and `scale` as above. Registered replacement meshes need a single slot in the capture. For new art, add only the referenced folders to `packages` with the registry's directory CID and file hashes. Leave the capture identity intact.
+
+```sh
+python -I -B scenery.py --plan ../shelves.json --output ../shelves-review.json
+```
+
+The comparison preserves actor IDs, component names and collision. Each `before` and `after` row contains the bindings and transform together. The plan includes package records for both states. Keep both files outside the checkout. The tool cannot inspect new mesh files. Verify the bytes and single material slot in Unreal before an engine trial.
+
 ### Compare an instanced scenery replacement
 
 Use [scenery.py](scenery.py) to prepare a reversible art review outside the checkout. It reads the validated capture and selects nonempty hierarchical instance groups with collision off, a static mesh and a single material slot.
