@@ -23,6 +23,7 @@ Open the generated SVGs in a browser. Use a new output directory for repeat prev
 - `sides.svg` compares both outer bridges at the same scale. Hover over a marker for its ID and coordinates. White crosses mark editable props. Dots and squares mark captured reed and shelf centers.
 - `camps.svg` aligns all four formations to face up. Compare selection circles and slot headings with the leash and nearby scenery. The camp members follow their parent transform. Nearby scenery stays in world coordinates.
 - `bases.svg` aligns both bases toward mid. Compare gate separation, seat spacing and distances between defenses using XY centers. Check each core against the midpoint between sanctuary and mid gate. Its circle shows collision independently of art scale. Hover over the last column for outer tower coordinates.
+- `towers.svg` rotates Azure half a turn over Ember to compare tower centers, spacing, visual scale and yaw offsets. Top pairs with bottom in this view. Opposing outer tower distances use the original positions on each named lane. Hover over a row for world coordinates or a gap for signed XY differences. Verify facing and attack coverage in play.
 - `camp-homes.json` gives the expected world position and facing for every camp slot.
 
 Confirm terrain contact, visibility and paths in play.

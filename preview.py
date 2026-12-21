@@ -4,7 +4,7 @@
     python -I -B map/preview.py --check-homes path/to/observed.json
     python -I -B map/preview.py --check-camp-pairs
 
-Open ashlar.svg, crossing.svg, sides.svg, camps.svg and bases.svg in a browser. Hover markers for IDs and cm.
+Open ashlar.svg, crossing.svg, sides.svg, camps.svg, bases.svg and towers.svg in a browser. Hover markers for IDs and cm.
 Use camp-homes.json as the reference for an observed spawn or return.
 The overview uses world scale. Camp details enlarge that same XY
 projection. The plate does not infer terrain, navigation, sight or lane paths.
@@ -681,6 +681,136 @@ def bases(doc):
     return "\n".join([*out, "</svg>", ""])
 
 
+def towers(doc):
+    """Compare rotated counterparts and measure opponents in the original world frame."""
+    pairs = (("top", "bottom"), ("mid", "mid"), ("bottom", "top"))
+    zoom = .023
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1170" viewBox="0 0 1540 1170" '
+           'font-family="Segoe UI, Arial, sans-serif" stroke-linecap="round" stroke-linejoin="round">',
+           '<title>Ember Coast • Tower spacing and visual offsets</title>',
+           '<defs>', SYMBOLS,
+           '<circle id="ring" r="16" fill="#10202d" stroke="currentColor" stroke-width="2.4"/>',
+           '</defs>', '<rect width="1540" height="1170" fill="#0a151e"/>',
+           text(40, 40, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
+           text(39, 85, "Tower spacing", 36, weight=700),
+           text(1500, 50, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
+           text(1500, 86, "Azure rotates 180° around the map center. Hover for original world coordinates in cm.",
+                17, PAPER, 500, "end"),
+           '<rect x="40" y="115" width="720" height="724" rx="14" fill="#102631"/>',
+           '<rect x="780" y="115" width="720" height="724" rx="14" fill="#102631"/>',
+           text(66, 157, "Aligned positions", 23, weight=700),
+           text(806, 157, "Tower pairs", 23, weight=700),
+           text(1474, 157, "Center gap after rotation", 16, MUTED, 500, "end")]
+
+    def transform(key):
+        return doc["objects"][key]["transform"]
+
+    def position(key):
+        return transform(key)["positionCm"]
+
+    def xy(p, sign=1):
+        return 445 + sign*p[1]*zoom, 457 - sign*p[0]*zoom
+
+    def distance(a, b):
+        return math.dist(a[:2], b[:2])
+
+    for tick in range(-6, 6):
+        x, y = xy((2500*tick, 2500*tick))
+        color = "#436474" if not tick else "#203d49"
+        out.append(line(x, 186, x, 818, color))
+        if y >= 186:
+            out.append(line(62, y, 738, y, color))
+    out += [text(455, 201, "+X", 14, MUTED), text(736, 446, "+Y", 14, MUTED, 500, "end"),
+            mark("gate", xy((0, 0)), MUTED, "Map center", 1.3),
+            text(459, 480, "Center", 14, MUTED),
+            line(91, 223, 91+5000*zoom, 223, PAPER, 2.5), text(224, 229, "50 m", 16),
+            mark("gate", (99, 266), GOLD, size=1.85), text(119, 272, "Gate center", 16),
+            mark("ring", (378, 150), TEAM["ember"]), text(404, 156, "Ember", 17, TEAM["ember"], 650),
+            mark("tower", (525, 150), TEAM["azure"], size=.8), text(548, 156, "Azure", 17, TEAM["azure"], 650)]
+    for tick in (0, 2500, 5000):
+        x = 91+tick*zoom
+        out.append(line(x, 218, x, 228, PAPER, 2))
+
+    # Real opponents share the lane name. Rotated counterparts swap side lanes.
+    out += ['<rect x="470" y="214" width="264" height="178" rx="10" fill="#0b1b26"/>',
+            text(490, 245, "Opposing outer towers", 18, weight=650),
+            text(490, 268, "Same lane, before rotation", 14, MUTED)]
+    for i, (lane, _) in enumerate(pairs):
+        span = distance(position(f"ember.{lane}.outer"), position(f"azure.{lane}.outer"))
+        out += [text(490, 302+33*i, lane.title()), text(713, 302+33*i, f"{span/100:.2f} m", 17, GOLD, 650, "end")]
+
+    for x, label in ((806, "Lane and tier"), (1010, "Yaw offset"), (1136, "Art scale   X × Y × Z"), (1422, "XY gap")):
+        out.append(text(x, 204, label, 15, MUTED, 600))
+    out += [text(40, 889, "Approach distances", 22, weight=650),
+            text(1500, 889, "Distances use XY centers. Differences compare rotated counterparts, Azure minus Ember.",
+                 16, MUTED, 500, "end")]
+
+    for row, (lane, opposite) in enumerate(pairs):
+        a, b = "ember."+lane, "azure."+opposite
+        # The validated gates coincide in this frame. Use segments only as dimension guides.
+        gate = doc["gates"][a]["centerCm"]
+        out += ['<g stroke-dasharray="4 6">',
+                line(*xy(gate), *xy(position(a+".inner")), "#7f9aa8", 1.5),
+                line(*xy(position(a+".inner")), *xy(position(a+".outer")), "#7f9aa8", 1.5),
+                "</g>", mark("gate", xy(gate), GOLD, a+" gate", 1.8, gate)]
+        for i, tier in enumerate(("inner", "outer")):
+            left, right = a+"."+tier, b+"."+tier
+            p, q = position(left), position(right)
+            dx, dy = -q[0]-p[0], -q[1]-p[1]
+            gap = math.hypot(dx, dy)
+            x, y = xy(p)
+            out += [mark("ring", (x, y), TEAM["ember"], left, 1, p),
+                    mark("tower", xy(q, -1), TEAM["azure"], right, .8, q)]
+            tx, ty = x+28, y-8
+            if lane == "bottom":
+                tx, ty = x+(-30 if i else 24), y-72
+            out += [text(tx, ty, tier.upper(), 13, MUTED, 650, spacing=1.4),
+                    text(tx, ty+23, lane.title(), 16, TEAM["ember"], 650),
+                    text(tx, ty+44, opposite.title(), 16, TEAM["azure"], 650)]
+
+            top = 219 + (2*row+i)*101
+            out += [line(804, top, 1476, top, "#436474" if not i else "#294450"),
+                    f"<g><title>Rotated Azure minus Ember   •   X {dx:+.3f} cm   Y {dy:+.3f} cm</title>",
+                    text(1474, top+55, f"{gap:.1f} cm", 17, GOLD if gap else PAPER, 600, "end"), "</g>"]
+            for j, key in enumerate((left, right)):
+                team, name, _ = key.split(".")
+                t = transform(key)
+                yaw = t["rotationDeg"][1]
+                scale = " × ".join(f"{v:.4f}" for v in t["scale"])
+                pos = ", ".join(f"{v:.2f}" for v in position(key))
+                y = top+37+37*j
+                out += [f'<g><title>{escape(key)}   •   {pos} cm   •   XYZ scale {t["scale"]}</title>',
+                        f'<rect x="802" y="{y-24}" width="566" height="35" fill="transparent"/>',
+                        text(806, y, f"{name.title()}   /   {tier}", 17, TEAM[team], 600),
+                        text(1090, y, f"{yaw:+g}°" if yaw else "0°", 17, GOLD if yaw else MUTED, 600, "end"),
+                        text(1136, y, scale), "</g>"]
+
+        # Show the two spans separately so an inner tower edit remains visible.
+        x = 40+494*row
+        out += [line(x, 911, x+470, 911, "#42606c"),
+                text(x+246, 943, lane.title(), 16, TEAM["ember"], 650, "end"),
+                text(x+352, 943, opposite.title(), 16, TEAM["azure"], 650, "end"),
+                text(x+457, 943, "Difference", 15, MUTED, 600, "end")]
+        for j, label in enumerate(("Gate to inner", "Inner to outer")):
+            spans = []
+            for key in (a, b):
+                end = position(key+".outer") if j else doc["gates"][key]["centerCm"]
+                spans.append(distance(position(key+".inner"), end))
+            delta = spans[1]-spans[0]
+            y = 984+38*j
+            out += [text(x, y, label, 16, MUTED),
+                    text(x+246, y, f"{spans[0]/100:.2f} m", 17, PAPER, 600, "end"),
+                    text(x+352, y, f"{spans[1]/100:.2f} m", 17, PAPER, 600, "end"),
+                    text(x+457, y, f"{delta:+.1f} cm" if delta else "0 cm", 16, GOLD if delta else MUTED, 600, "end")]
+
+    out += [line(40, 1056, 1500, 1056),
+            text(40, 1098, "Yaw offsets turn the artwork relative to the lane. Positive turns are clockwise. "
+                 "The game determines facing from the lane route.", 17),
+            text(40, 1135, "Rings and icons mark centers. Dashed lines connect Ember positions for measurement. "
+                 "Verify paths, attack coverage and silhouettes in play.", 16, MUTED)]
+    return "\n".join([*out, "</svg>", ""])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -719,7 +849,8 @@ def main():
         parser.error("Choose a new or empty directory outside the map repository.")
     actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
     images = {"ashlar": render(doc), "crossing": crossing(doc, actors),
-              "sides": sides(doc, actors), "camps": clearings(doc, actors), "bases": bases(doc)}
+              "sides": sides(doc, actors), "camps": clearings(doc, actors), "bases": bases(doc),
+              "towers": towers(doc)}
     dest.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         path = dest / (name + ".svg")
