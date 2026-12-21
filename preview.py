@@ -4,6 +4,7 @@
     python -I -B map/preview.py --check-homes path/to/observed.json
     python -I -B map/preview.py --check-camp-pairs
     python -I -B map/preview.py --shop-at 13850 -15800 90
+    python -I -B map/preview.py --shop-pass 13850 -15060 90 13850 -17660 90
     python -I -B map/preview.py --shop-access
     python -I -B map/preview.py --inspect-tree tree.001
     python -I -B map/preview.py --trees-near -8400 -1700
@@ -17,6 +18,7 @@ The overview uses world scale. Camp details enlarge that same XY
 projection. Only the side detail plots the outer lane routes. Check movement and sight in play.
 """
 import argparse
+from fractions import Fraction
 from html import escape
 import json
 import math
@@ -24,6 +26,7 @@ from pathlib import Path
 import runpy
 
 ROOT = Path(__file__).resolve().parent
+SHOP_SPEED = 650  # cm/s for both lane comparisons and straight passes
 SCALE = .024
 TEAM = {"ember": "#ff9063", "azure": "#6ed5ff"}
 INK, PAPER, MUTED = "#0c1a24", "#f4f3e9", "#a1b8c2"
@@ -320,10 +323,67 @@ def shop_at(doc, shops, position):
     props = doc["environment"]["props"]
     for key, row in shops.items():
         center = props[row["anchor"]]["transform"]["positionCm"]
-        if (math.dist(position[:2], center[:2]) <= row["radiusCm"]
-                and abs(position[2] - center[2]) <= row["maxHeightCm"]):
+        if offer_interval(position, position, center, row["radiusCm"], row["maxHeightCm"]) is not None:
             return {"shop": key, "prices": row["prices"]}
     return {"shop": None, "prices": {}}
+
+
+def offer_interval(start, end, center, radius, height):
+    """Return first and last contact as fractions of a segment."""
+    # Keep the boundary decisions exact even for a tangent on the height limit.
+    x, y, z = (Fraction(a) - Fraction(b) for a, b in zip(start, center))
+    dx, dy, dz = (Fraction(b) - Fraction(a) for a, b in zip(start, end))
+    lo, hi = Fraction(0), Fraction(1)
+    if dz:
+        floor, roof = sorted(((-height-z) / dz, (height-z) / dz))
+        lo, hi = max(lo, floor), min(hi, roof)
+        if lo > hi:
+            return None
+    elif abs(z) > height:
+        return None
+
+    def excess(t):
+        return (x + dx*t)**2 + (y + dy*t)**2 - radius**2
+
+    if excess(lo) <= 0 and excess(hi) <= 0:
+        return lo, hi
+    length_sq = dx*dx + dy*dy
+    if not length_sq:
+        return None
+    mid = -(x*dx + y*dy) / length_sq
+    closest = min(hi, max(lo, mid))
+    clearance = -excess(closest)
+    if clearance < 0:
+        return None
+    if not float(clearance):
+        return closest, closest
+
+    # From the closest point in the height band, measure outward to the rim.
+    # Rationalize the difference of square roots for a near-tangent approach.
+    offset_sq = (closest-mid)**2 * length_sq
+    reach = float(clearance) / (math.sqrt(offset_sq + clearance) + math.sqrt(offset_sq))
+    step = Fraction(reach / math.hypot(dx, dy))
+    return max(lo, closest-step), min(hi, closest+step)
+
+
+def shop_pass(doc, shops, start, end):
+    """Report offer windows in travel order at constant speed along a 3D segment."""
+    distance = math.dist(start, end)
+    if not math.isfinite(distance):
+        raise ValueError("Use a finite segment in world cm.")
+    duration = distance / SHOP_SPEED
+    hits = []
+    for key, row in shops.items():
+        center = doc["environment"]["props"][row["anchor"]]["transform"]["positionCm"]
+        hit = offer_interval(start, end, center, row["radiusCm"], row["maxHeightCm"])
+        if hit is not None:
+            hits.append((*hit, key))
+    # Sort and subtract before rounding the contacts to seconds.
+    windows = [{"shop": key, "fromSeconds": a*duration, "toSeconds": b*duration,
+                "durationSeconds": (b-a)*duration, "prices": shops[key]["prices"]}
+               for a, b, key in sorted(hits)]
+    return {"speedCmPerSecond": SHOP_SPEED, "distanceCm": distance, "durationSeconds": duration,
+            "windows": windows}
 
 
 def side_route(doc, lane):
@@ -355,7 +415,7 @@ def lane_projection(route, position):
 
 def shop_access(doc, shops):
     """Plan-view estimates. The height probe is independent of route symmetry."""
-    speed, sample_z = 650, 90
+    speed, sample_z = SHOP_SPEED, 90
     wave = 100 + 65  # Ordinary formation offset and creep body radius.
     rows = {}
     for key, lane in (("shop.nw", "top"), ("shop.se", "bottom")):
@@ -1585,6 +1645,8 @@ def main():
     mode.add_argument("--inspect-package", metavar="KEY", help="Print direct map and scene references as JSON")
     mode.add_argument("--shop-at", nargs=3, type=float, metavar=("X", "Y", "Z"),
                       help="Check Tidepost offers at a world position in cm")
+    mode.add_argument("--shop-pass", nargs=6, type=float, metavar=("X0", "Y0", "Z0", "X1", "Y1", "Z1"),
+                      help="Time Tidepost offers along a straight segment in world cm")
     mode.add_argument("--shop-access", action="store_true", help="Compare Tidepost approaches as JSON")
     args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
@@ -1594,6 +1656,10 @@ def main():
         shops = api["load"](ROOT / "ashlar/shops.json")["shops"]
         if args.shop_at is not None:
             print(json.dumps(shop_at(doc, shops, args.shop_at), indent=2))
+            return
+        if args.shop_pass is not None:
+            report = shop_pass(doc, shops, args.shop_pass[:3], args.shop_pass[3:])
+            print(json.dumps(report, indent=2, allow_nan=False))
             return
         if args.shop_access:
             print(json.dumps(shop_access(doc, shops), indent=2))

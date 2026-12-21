@@ -106,6 +106,16 @@ Follow either outside lane to its bend. The gold stall symbol in `ashlar.svg` ma
 
 Test a position in world centimeters with `python -I -B preview.py --shop-at 13850 -15800 90`. Change the signs of X and Y for the opposite approach. A point must be within 650 cm horizontally and 250 cm vertically of the beacon. Both limits include the boundary. The command reports local offers only. It never spends gold or changes an inventory.
 
+To check a moving hero, supply the starting XYZ followed by the ending XYZ in world centimeters.
+
+```sh
+python -I -B preview.py --shop-pass 13850 -15060 90 13850 -17660 90
+```
+
+This four-second pass crosses the northwest counter at 650 cm/s. The offer starts at 1 s and ends at 3 s. Reverse the signs of both X and Y at both ends to test the southeast counter. The command checks the entire straight 3D segment, including changes in height, between the two positions.
+
+Each entry in `windows` gives the shop, prices, first and last eligible times and duration in travel order. Zero duration means a single touch or a stationary sample in range. An empty list means no contact. Use the times to compare movement and visual cues. Actual routes, server updates and the player's ability to buy still need in-game checks.
+
 Run `python -I -B preview.py --shop-access` for both approaches as JSON. In `sides.svg`, the purple dashes follow the v47 bridge approaches between the authored gates. The shaded band covers the usual wave width. Hover over the purple dot for the nearest turn. The short gold line starts at the closest point on the route, which can fall between turns, and ends at the offer radius (`entryXYCm`).
 
 - **Wave gap** measures from the offer edge to the ordinary formation envelope, 100 cm of lateral offset plus 65 cm of body radius. A negative gap means overlap. Check turns, combat and displaced units in play.
