@@ -406,10 +406,9 @@ def crossing(doc, actors):
 def sides(doc, actors):
     """Show both v47 side decks at the same scale, with north fixed to +X."""
     zoom = .128
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="930" viewBox="0 0 1540 930" '
-           'font-family="Segoe UI, Arial, sans-serif">',
-           '<title>Ember Coast • Side crossing placements</title>',
-           '<rect width="1540" height="930" fill="#0a151e"/>',
+    out = ['<title>Ember Coast • Side crossing placements</title>',
+           '<style>.prop {color:#f4f3e9} .prop:hover,.prop:focus {color:#ffd77e} '
+           '.halo {opacity:0;pointer-events:none} .prop:hover .halo,.prop:focus .halo {opacity:1}</style>',
            text(40, 38, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
            text(38, 86, "Side crossings", 36, weight=700),
            text(1500, 82, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end")]
@@ -429,8 +428,9 @@ def sides(doc, actors):
     glyphs = {
         "reed": '<circle r="4.5" fill="#77cfb1" stroke="#092b2e" stroke-width="1.5"/>',
         "shelf": '<rect x="-4" y="-4" width="8" height="8" fill="#a1b8c2" stroke="#132430"/>',
-        "prop": '<path d="M-5 0H5 M0 -5V5" stroke="white" stroke-width="2.5"/>',
+        "prop": '<path d="M-5 0H5 M0 -5V5" stroke="currentColor" stroke-width="2.5"/>',
     }
+    rows = 0
     for cx, suffix, name in ((396, 18, "Northwest"), (1144, 17, "Southeast")):
         deck = actors[f"StaticMeshActor_{suffix}"]["components"][0]
         origin, yaw = deck["positionCm"], deck["rotationDeg"][1]
@@ -452,23 +452,48 @@ def sides(doc, actors):
         out += [f'<polygon points="{path}" fill="#645e54" stroke="{GOLD}" stroke-width="2">'
                 f'<title>StaticMeshActor_{suffix} • Deck collider</title></polygon>',
                 text(cx, 485, f"{hx/50:g} × {hy/50:g} m", 17, PAPER, 650, "middle")]
+        out += [text(cx-356, 948, name.upper() + "    /    PROP", 14, GOLD, 700, spacing=1),
+                text(cx-74, 948, "MESH", 14, MUTED, 600),
+                text(cx+137, 948, "YAW", 14, MUTED, 600, "end"),
+                text(cx+356, 948, "SCALE    X  /  Y  /  Z", 14, MUTED, 600, "end")]
         count = 0
         for p, label, kind in markers:
             x, y = xy(p)
             if abs(x-cx) > 348 or abs(y-479) > 312:
                 continue
-            tip = escape(f"{label}   •   X {p[0]:.1f}   Y {p[1]:.1f}   Z {p[2]:.1f} cm")
-            out.append(f'<g transform="translate({x:.2f} {y:.2f})"><title>{tip}</title>{glyphs[kind]}</g>')
-            if kind == "prop":
-                count += 1
+            tip = f"{label}   •   X {p[0]:.1f}   Y {p[1]:.1f}   Z {p[2]:.1f} cm"
+            marker = f'<g transform="translate({x:.2f} {y:.2f})">'
+            if kind != "prop":
+                out.append(f'{marker}<title>{escape(tip)}</title>{glyphs[kind]}</g>')
+                continue
+            prop = doc["environment"]["props"][label]
+            mesh = prop["asset"].split(".")[-1].removeprefix("SM_")
+            tr = prop["transform"]
+            scale = " / ".join(f"{v:g}" for v in tr["scale"])
+            tip += f"   •   {mesh}   •   Pitch / yaw / roll {tr['rotationDeg']}°   •   Scale {tr['scale']}"
+            row = 983 + 34 * count
+            count += 1
+            short = label if len(label) <= 28 else label[:25] + "…"
+            out += [f'<g class="prop" tabindex="0"><title>{escape(tip)}</title>',
+                    f'<rect x="{cx-356}" y="{row-23}" width="712" height="34" fill="transparent"/>',
+                    text(cx-356, row, short, 15, "currentColor", 600),
+                    text(cx-74, row, mesh, 15, "currentColor"),
+                    text(cx+137, row, f"{tr['rotationDeg'][1]:g}°", 15, "currentColor", 500, "end"),
+                    text(cx+356, row, scale, 15, "currentColor", 600, "end"),
+                    marker, '<circle class="halo" r="13" fill="none" stroke="currentColor" stroke-width="2"/>',
+                    glyphs[kind], '</g></g>']
+        rows = max(rows, count)
         out.append(text(cx+356, 139, f"{count} editable prop centers", 16, MUTED, 500, "end"))
     for x, key, label in ((46, "prop", "Editable prop"), (258, "reed", "Captured reed"), (480, "shelf", "Silver shelf")):
         out += [f'<g transform="translate({x} 845)">{glyphs[key]}</g>', text(x+16, 851, label)]
     out += [line(690, 845, 740, 845, GOLD, 2), text(756, 851, "Deck collider"),
             line(1390, 845, 1390+500*zoom, 845, PAPER, 3), text(1465, 851, "5 m"),
-            text(40, 899, "X points up and Y points right. Hover for IDs and coordinates. "
-                 "Markers show centers only. Check slopes, sight and movement in game.", 16, MUTED)]
-    return "\n".join([*out, "</svg>", ""])
+            text(40, 899, "X points up and Y points right. Hover a marker or focus a prop row to locate the pivot. "
+                 "Scale affects the artwork. Check clearance in play.", 16, MUTED)]
+    height = 995 + 34 * rows
+    return "\n".join([f'<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="{height}" '
+                      f'viewBox="0 0 1540 {height}" font-family="Segoe UI, Arial, sans-serif" color="white">',
+                      f'<rect width="1540" height="{height}" fill="#0a151e"/>', *out, "</svg>", ""])
 
 
 def clearings(doc, actors):

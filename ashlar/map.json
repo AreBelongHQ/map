@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 12,
+  "revision": 13,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1973,7 +1973,7 @@
         "transform": {
           "positionCm": [-12640, 14549, -84],
           "rotationDeg": [15, 140, 16],
-          "scale": [0.9, 0.76, 0.58]
+          "scale": [0.75, 0.55, 0.46]
         }
       },
       "span.ember.nw.root": {
@@ -1981,7 +1981,7 @@
         "transform": {
           "positionCm": [12640, -14549, -84],
           "rotationDeg": [15, -40, 16],
-          "scale": [0.9, 0.76, 0.58]
+          "scale": [0.75, 0.55, 0.46]
         }
       },
       "span.azure.se.fringe": {
