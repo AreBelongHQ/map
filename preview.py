@@ -546,8 +546,8 @@ def clearings(doc, actors):
     return "\n".join([*out, "</svg>", ""])
 
 
-def bases(doc):
-    """Orient both sanctuaries toward mid. Only the core circle is a footprint."""
+def bases(doc, api):
+    """Orient both sanctuaries toward mid. Draw the core and barracks footprints to scale."""
     zoom = .053
     objects = doc["objects"]
     out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1160" viewBox="0 0 1540 1160" '
@@ -631,7 +631,13 @@ def bases(doc):
                     mark("gate", (sx, sy), GOLD, key+" gate", 1.65, gate)]
             for kind in ("melee", "ranged"):
                 name = key + "." + kind
-                out.append(mark(kind, xy(point(name)), color, name, 1.18, point(name)))
+                px, py = xy(point(name))
+                half = zoom * api["BARRACKS_HALF_CM"][kind]
+                turn = objects[name]["transform"]["rotationDeg"][1] - math.degrees(yaw)
+                out += [f'<rect x="{px-half:.2f}" y="{py-half:.2f}" width="{2*half:.2f}" height="{2*half:.2f}" '
+                        f'transform="rotate({turn:.3f} {px:.2f} {py:.2f})" fill="{color}" fill-opacity=".15" '
+                        f'stroke="{color}" stroke-width="1.3"/>',
+                        mark(kind, (px, py), color, name, 1.18, point(name))]
 
         midpoint = [(a+b)/2 for a, b in zip(origin[:2], mid[:2])]
         offset = distance(center, midpoint)
@@ -653,10 +659,10 @@ def bases(doc):
         out += [text(cx+56, cy-24, f"Nearest seats   {closest/100:.2f} m", 16, MUTED),
                 text(cx+56, cy+6, "Sanctuary", 16, PAPER, 600)]
 
-        columns = (257, 389, 534, 685)
+        columns = (216, 311, 416, 545, 685)
         out += [line(left+22, 781, left+690, 781, "#42606c"),
                 text(left+26, 819, "Lane", 16, MUTED, 600)]
-        for col, label in zip(columns, ("Core to gate", "Barracks pair", "Gate to inner", "Inner to outer")):
+        for col, label in zip(columns, ("Core to gate", "Pair", "Opening", "Gate to inner", "Inner to outer")):
             out.append(text(left+col, 819, label, 16, MUTED, 600, "end"))
         for row, key in enumerate(lanes):
             y = 866 + row*52
@@ -664,7 +670,11 @@ def bases(doc):
             out += [line(left+22, y-29, left+690, y-29),
                     text(left+26, y, key.split(".")[1].title(), 18, color, 650)]
             pairs = ((center, gates[key]), (point(key+".melee"), point(key+".ranged")), (gates[key], inner))
-            for col, pair in zip(columns[:-1], pairs):
+            gaps = api["gate_clearances_cm"](doc["gates"][key], objects[key+".melee"]["transform"],
+                                             objects[key+".ranged"]["transform"])
+            out += [f"<g><title>From centerline   •   Melee {gaps[0]:.2f} cm   •   Ranged {gaps[1]:.2f} cm</title>",
+                    text(left+columns[2], y, f"{sum(gaps)/100:.2f} m", 17, GOLD, 600, "end"), "</g>"]
+            for col, pair in zip((columns[0], columns[1], columns[3]), pairs):
                 out.append(text(left+col, y, meters(*pair), 17, PAPER, 600, "end"))
             coords = ", ".join(f"{n:.2f}" for n in outer)
             out += [f"<g><title>{escape(key)}.outer   •   {coords} cm</title>",
@@ -677,9 +687,9 @@ def bases(doc):
                 text(x+23, 1053, label, 16)]
     out += [f'<g stroke-dasharray="4 5">{line(1102,1047,1150,1047,GOLD,1.5)}</g>',
             text(1164, 1053, "Gate separation", 16),
-            text(40, 1100, "Distances are straight lines between centers in XY. Only the core circle shows collision. "
+            text(40, 1100, "Pair measures the distance between barracks centers. Opening measures the straight gap between their edges. "
                  "Outer towers are beyond the plan.", 17),
-            text(40, 1133, "Barracks spacing runs from melee to ranged. Check the clear openings, walls, tower reach and actual travel times in play.", 16, MUTED)]
+            text(40, 1133, "Hover over an opening to check both sides. The squares and core circle show collision. Test walls, movement and tower reach in play.", 16, MUTED)]
     return "\n".join([*out, "</svg>", ""])
 
 
@@ -1080,7 +1090,7 @@ def main():
     if dest.is_relative_to(ROOT) or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
         parser.error("Choose a new or empty directory outside the map repository.")
     images = {"ashlar": render(doc), "crossing": crossing(doc, actors),
-              "sides": sides(doc, actors), "camps": clearings(doc, actors), "bases": bases(doc),
+              "sides": sides(doc, actors), "camps": clearings(doc, actors), "bases": bases(doc, api),
               "towers": towers(doc), "guardian": guardian(doc, actors)}
     dest.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():

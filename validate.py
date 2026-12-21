@@ -5,7 +5,8 @@ Re-exporting a changed level also requires reviewing its baseline below.
 All positions are centimeters. Rotation is pitch, yaw, roll in degrees.
 Gate centers, tree collision and marker elevation require a re-bake. Cores
 can shift 90 cm, towers 60 cm, either can turn up to 45 degrees. Keep each
-barracks within 60 cm and 10 degrees of its slot and a 1200 cm pair spread.
+barracks within 60 cm and 10 degrees of its slot. Leave at least 600 cm of
+straight passage and over 200 cm clear on each side of the lane center.
 All structure moves need fresh navigation checks in Unreal. Camp anchors
 may move up to 180 cm horizontally. Member spawn coordinates are local to
 the camp. Keep 201 cm leader to flanker and 172 cm between flankers.
@@ -37,6 +38,10 @@ BASE = {
         (677, 915, 10241), ("moss", "cinder", "shale", "heather")),
 }
 XYZ = "positionCm rotationDeg scale"
+BARRACKS_HALF_CM = {"melee": 380, "ranged": 300}
+MIN_GATE_OPENING_CM = 600
+# A straight approach may run 150 cm off center with a 50 cm sweep radius.
+GATE_SWEEP_CM = 150 + 50
 
 
 def check(ok, where):
@@ -220,6 +225,30 @@ def camps(name, rows, actors, assets):
         separated(disks, k)
 
 
+def gate_frame(team, lane):
+    """Azure faces the opposite way and its two side lanes exchange axes."""
+    side = int(team == "azure")
+    axis = lane if side == 0 or lane == 0 else 3 - lane
+    return axis, (45, 90, 0)[axis] - 180 * side
+
+
+def gate_clearances_cm(gate, melee, ranged):
+    """Free space from the centerline toward each standing footprint, independent of art."""
+    _, yaw = gate_frame(gate["team"], gate["lane"])
+    angle = math.radians(yaw)
+    x, y, _ = gate["centerCm"]
+
+    def clearance(t, kind):
+        px, py, _ = t["positionCm"]
+        offset = abs((py - y) * math.cos(angle) - (px - x) * math.sin(angle))
+        # Project both axes of the rotated square onto the lane normal.
+        turn = math.radians(t["rotationDeg"][1] - yaw)
+        reach = BARRACKS_HALF_CM[kind] * (abs(math.cos(turn)) + abs(math.sin(turn)))
+        return offset - reach
+
+    return clearance(melee, "melee"), clearance(ranged, "ranged")
+
+
 def structures(name, doc, actors, assets):
     objects, gates = doc["objects"], doc["gates"]
     teams, lanes = ("ember", "azure"), ("mid", "bottom", "top")
@@ -281,13 +310,12 @@ def structures(name, doc, actors, assets):
             key = team + "." + suffix
             gate = gates[key]
             fields(gate, "team lane centerCm", key)
-            axis = lane if side == 0 or lane == 0 else 3 - lane
+            axis, yaw = gate_frame(team, lane)
             x, y = ((mid, mid), (14500, edge), (edge, 14500))[axis]
             center = [-sign * x, -sign * y, 0]
             vector(gate["centerCm"], -16000, 16000, key)
             check(gate["team"] == team and type(gate["lane"]) is int and gate["lane"] == lane
                   and gate["centerCm"] == center, key + " invalid baked gate or lane")
-            yaw = (45, 90, 0)[axis] - 180 * side
             u = 650 / math.sqrt(2)
             dx, dy = ((-u, u), (650, 0), (0, 650))[axis]
             pair = []
@@ -303,9 +331,15 @@ def structures(name, doc, actors, assets):
                 check(t["positionCm"][2] == 300 and math.dist(t["positionCm"], target) <= 60.00001
                       and pitch == roll == 0 and abs(facing - yaw) <= 10,
                       key + " barracks needs to stay within 60 cm of its 650 cm offset and within 10 degrees")
-                pair.append(t["positionCm"])
+                pair.append(t)
                 vector(t["scale"], .85, 1.15, key)
-            check(math.dist(*pair) >= 1200 - 1e-5, key + " blocked gate, pair needs 1200 cm separation")
+            clearances = gate_clearances_cm(gate, *pair)
+            opening = sum(clearances)
+            check(opening >= MIN_GATE_OPENING_CM - 1e-5,
+                  f"{key} opening is {opening:.5f} cm. Leave at least {MIN_GATE_OPENING_CM} cm across the lane")
+            check(min(clearances) > GATE_SWEEP_CM + 1e-5,
+                  f"{key} nearest edge is {min(clearances):.5f} cm from the centerline. "
+                  f"Leave more than {GATE_SWEEP_CM} cm on both sides")
             for tier, order in (("inner", side), ("outer", 1 - side)):
                 actor = f"ArenaTower_{lane * 4 + side * 2 + order}"
                 t = bind(key + "." + tier, actor, "tower.faceLane", "gate materials animation")

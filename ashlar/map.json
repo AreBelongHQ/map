@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 11,
+  "revision": 12,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -79,7 +79,7 @@
       "transform": {
         "positionCm": [-11459.61940777, -10540.38059223, 300],
         "rotationDeg": [0, 45, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.87]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_EmberBastion.SM_EmberBastion",
@@ -95,7 +95,7 @@
       "transform": {
         "positionCm": [-10540.38059223, -11459.61940777, 300],
         "rotationDeg": [0, 45, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.9]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_EmberConduit.SM_EmberConduit",
@@ -145,7 +145,7 @@
       "transform": {
         "positionCm": [-13850.0, -8700.0, 300],
         "rotationDeg": [0, 90, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.87]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_EmberBastion.SM_EmberBastion",
@@ -161,7 +161,7 @@
       "transform": {
         "positionCm": [-15150.0, -8700.0, 300],
         "rotationDeg": [0, 90, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.9]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_EmberConduit.SM_EmberConduit",
@@ -211,7 +211,7 @@
       "transform": {
         "positionCm": [-8700.0, -13850.0, 300],
         "rotationDeg": [0, 0, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.87]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_EmberBastion.SM_EmberBastion",
@@ -227,7 +227,7 @@
       "transform": {
         "positionCm": [-8700.0, -15150.0, 300],
         "rotationDeg": [0, 0, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.9]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_EmberConduit.SM_EmberConduit",
@@ -310,7 +310,7 @@
       "transform": {
         "positionCm": [11459.61940777, 10540.38059223, 300],
         "rotationDeg": [0, -135, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.87]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_AzureBastion.SM_AzureBastion",
@@ -326,7 +326,7 @@
       "transform": {
         "positionCm": [10540.38059223, 11459.61940777, 300],
         "rotationDeg": [0, -135, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.9]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_AzureConduit.SM_AzureConduit",
@@ -376,7 +376,7 @@
       "transform": {
         "positionCm": [8700.0, 13850.0, 300],
         "rotationDeg": [0, -180, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.87]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_AzureBastion.SM_AzureBastion",
@@ -392,7 +392,7 @@
       "transform": {
         "positionCm": [8700.0, 15150.0, 300],
         "rotationDeg": [0, -180, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.9]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_AzureConduit.SM_AzureConduit",
@@ -442,7 +442,7 @@
       "transform": {
         "positionCm": [13850.0, 8700.0, 300],
         "rotationDeg": [0, -90, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.87]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_AzureBastion.SM_AzureBastion",
@@ -458,7 +458,7 @@
       "transform": {
         "positionCm": [15150.0, 8700.0, 300],
         "rotationDeg": [0, -90, 0],
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 0.9]
       },
       "assets": [
         "/Game/AreBelongMOBA/AstralCourtV1681/SM_AzureConduit.SM_AzureConduit",

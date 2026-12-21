@@ -23,7 +23,7 @@ Open the generated SVGs in a browser. Use a new output directory for repeat prev
 - `sides.svg` compares both outer bridges at the same scale. Hover over a marker for its ID and coordinates. White crosses mark editable props. Dots and squares mark captured reed and shelf centers.
 - `guardian.svg` shows the Millrace within 50 m of `river.guardian` in XY. Crosses mark editable prop pivots. Hover over a marker or focus its row to locate the prop. The survey includes captured wheel, sluice, stone and planting positions. Check mesh extents and access in play.
 - `camps.svg` aligns all four formations to face up. Compare selection circles and slot headings with the leash and nearby scenery. The camp members follow their parent transform. Nearby scenery stays in world coordinates.
-- `bases.svg` aligns both bases toward mid. Compare gate separation, seat spacing and distances between defenses using XY centers. Check each core against the midpoint between sanctuary and mid gate. Its circle shows collision independently of art scale. Hover over the last column for outer tower coordinates.
+- `bases.svg` aligns both bases toward mid. Compare gate separation, seat spacing and distances between defenses using XY centers. Check each core against the midpoint between sanctuary and mid gate. Its circle shows collision independently of art scale. Hover over an opening for clearance on each side or the last column for outer tower coordinates.
 - `towers.svg` rotates Azure half a turn over Ember to compare tower centers, spacing, visual scale and yaw offsets. Top pairs with bottom in this view. Opposing outer tower distances use the original positions on each named lane. Hover over a row for world coordinates or a gap for signed XY differences. Verify facing and attack coverage in play.
 - `camp-homes.json` gives the expected world position and facing for every camp slot.
 
@@ -49,6 +49,14 @@ World units are centimeters. X points up and Y points right on the overview. Rot
 Use objects such as ember.core, azure.mid.outer and ember.bottom.ranged. Lane 0 is mid, 1 is bottom and 2 is top. Each gate has one shared lane center and separate melee and ranged transforms. The ranged partner is spawned by the server, so it has no baked actor name. Its XY and facing are authored. Both partners project to the ground. Each sanctuary supplies five local seat offsets from its protected center. The old level PlayerStart is not the five-player formation.
 
 Each camp has a position, facing, leash, respawn time and relic. Members define a stable index, role, unit type, local position, local yaw, home rule, model and motion binding. The camp rotates its formation without scaling it. Spawn position is also home. Keep clearance for the large leader and smaller flankers.
+
+### Keep both sides of each gate clear
+
+Leave at least **600 cm of straight passage** between the standing barracks. The melee footprint is a 760 cm square and the ranged footprint a 600 cm square. Turning either one changes how far its corners extend across the lane. Art scale leaves both footprints unchanged.
+
+Keep each inner edge **more than 200 cm from the lane centerline**. That leaves room for a 50 cm radius sweep along paths up to 150 cm off center. Shifting the whole pair can pinch one side even when the total opening passes.
+
+At the original orientation, centers 1,300 cm apart leave 620 cm clear. Moving both buildings 10 cm inward leaves exactly 600 cm. Moving both 11 cm inward leaves 598 cm and fails validation. Check the opening in `bases.svg` and test both attack and retreat in play.
 
 ### Inspect a breakable tree
 
