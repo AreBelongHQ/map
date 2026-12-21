@@ -22,6 +22,7 @@ Open the generated SVGs in a browser. Use a new output directory for repeat prev
 - `crossing.svg` shows the mid deck, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground and generates the actual silhouettes.
 - `sides.svg` compares both outer bridges at the same scale. Hover over a marker for its ID and coordinates. White crosses mark editable props. Dots and squares mark captured reed and shelf centers.
 - `camps.svg` aligns all four formations to face up. Compare selection circles and slot headings with the leash and nearby scenery. The camp members follow their parent transform. Nearby scenery stays in world coordinates.
+- `bases.svg` aligns both bases toward mid. Compare gate separation, seat spacing and distances between defenses using XY centers. Check each core against the midpoint between sanctuary and mid gate. Its circle shows collision independently of art scale. Hover over the last column for outer tower coordinates.
 - `camp-homes.json` gives the expected world position and facing for every camp slot.
 
 Confirm terrain contact, visibility and paths in play.

@@ -3,7 +3,7 @@
     python -I -B map/preview.py path/to/empty/output
     python -I -B map/preview.py --check-homes path/to/observed.json
 
-Open ashlar.svg, crossing.svg, sides.svg and camps.svg in a browser. Hover markers for IDs and cm.
+Open ashlar.svg, crossing.svg, sides.svg, camps.svg and bases.svg in a browser. Hover markers for IDs and cm.
 Use camp-homes.json as the reference for an observed spawn or return.
 The overview uses world scale. Camp details enlarge that same XY
 projection. The plate does not infer terrain, navigation, sight or lane paths.
@@ -95,17 +95,7 @@ def place(icon, pos, color, label, size=1):
     return mark(icon, project(pos), color, label, size, pos)
 
 
-HEADER = """<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1170" viewBox="0 0 1540 1170"
- font-family="Segoe UI, Arial, sans-serif" stroke-linejoin="round" stroke-linecap="round">
-<defs>
- <linearGradient id="sea" x1="0" y1="1" x2="1" y2="0">
-  <stop stop-color="#39292a"/><stop offset=".28" stop-color="#102430"/>
-  <stop offset=".7" stop-color="#102430"/><stop offset="1" stop-color="#0f384d"/>
- </linearGradient>
- <pattern id="grid" x="560" y="610" width="24" height="24" patternUnits="userSpaceOnUse">
-  <circle cx="1" cy="1" r=".9" fill="#38505c"/>
- </pattern>
- <g id="tree" stroke="#0a2526" stroke-width="1.2">
+SYMBOLS = """ <g id="tree" stroke="#0a2526" stroke-width="1.2">
   <path d="M0 -7 5 -3 6 2 2 6 -3 5 -6 1 -5 -4Z" fill="#28725f"/>
   <path d="M-4 0 -2 -4 2 -4 4 -2 1 0 -1 3 Z" fill="currentColor" stroke="none"/>
  </g>
@@ -136,7 +126,20 @@ HEADER = """<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1170" v
  <path id="leader" d="M0 -4 4 0 0 4 -4 0Z" fill="currentColor" stroke="#150f23" stroke-width="1"/>
  <circle id="flank" r="2.7" fill="currentColor" stroke="#150f23" stroke-width="1"/>
  <path id="prop" d="M0 -4V4M-4 0H4" stroke="currentColor" stroke-width="1.8"/>
-</defs>
+"""
+
+
+HEADER = """<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1170" viewBox="0 0 1540 1170"
+ font-family="Segoe UI, Arial, sans-serif" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+ <linearGradient id="sea" x1="0" y1="1" x2="1" y2="0">
+  <stop stop-color="#39292a"/><stop offset=".28" stop-color="#102430"/>
+  <stop offset=".7" stop-color="#102430"/><stop offset="1" stop-color="#0f384d"/>
+ </linearGradient>
+ <pattern id="grid" x="560" y="610" width="24" height="24" patternUnits="userSpaceOnUse">
+  <circle cx="1" cy="1" r=".9" fill="#38505c"/>
+ </pattern>
+""" + SYMBOLS + """</defs>
 <rect width="1540" height="1170" fill="#0a151e"/>
 <rect x="56" y="106" width="1008" height="1008" rx="14" fill="url(#sea)" stroke="#445e6e"/>
 <rect x="56" y="106" width="1008" height="1008" rx="14" fill="url(#grid)"/>
@@ -501,6 +504,143 @@ def clearings(doc, actors):
     return "\n".join([*out, "</svg>", ""])
 
 
+def bases(doc):
+    """Orient both sanctuaries toward mid. Only the core circle is a footprint."""
+    zoom = .053
+    objects = doc["objects"]
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1160" viewBox="0 0 1540 1160" '
+           'font-family="Segoe UI, Arial, sans-serif" stroke-linejoin="round" stroke-linecap="round">',
+           '<title>Ember Coast • Base entrances and defensive spacing</title>',
+           '<defs>', SYMBOLS, '</defs>',
+           '<rect width="1540" height="1160" fill="#0a151e"/>',
+           text(40, 40, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
+           text(39, 85, "Base entrances", 36, weight=700),
+           text(1500, 50, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
+           text(1500, 86, "Both bases face mid at the same scale. Hover for world coordinates in cm.",
+                17, PAPER, 500, "end")]
+
+    def distance(a, b):
+        return math.dist(a[:2], b[:2])
+
+    def meters(a, b):
+        return f"{distance(a, b)/100:.2f} m"
+
+    def point(key):
+        return objects[key]["transform"]["positionCm"]
+
+    for index, (team, color) in enumerate(TEAM.items()):
+        cx, cy = 396 + index * 748, 734
+        left = cx - 356
+        start, core = team + ".sanctuary", team + ".core"
+        origin, center = point(start), point(core)
+        radius = objects[core]["collisionRadiusCm"]
+        gates = {key: gate["centerCm"] for key, gate in doc["gates"].items() if gate["team"] == team}
+        mid = gates[team + ".mid"]
+        yaw = math.atan2(mid[1]-origin[1], mid[0]-origin[0])
+        c, s = math.cos(yaw), math.sin(yaw)
+
+        def xy(p):
+            dx, dy = p[0]-origin[0], p[1]-origin[1]
+            return cx + zoom*(dy*c - dx*s), cy - zoom*(dx*c + dy*s)
+
+        # Rotating the plan swaps the two side lanes between factions.
+        lanes = sorted(gates, key=lambda key: xy(gates[key])[0])
+        out += [f'<rect x="{left}" y="115" width="712" height="887" rx="14" fill="#102631"/>',
+                text(left+24, 157, team.title(), 25, color, 700),
+                text(cx+244, 154, "10 m", 15, PAPER, 600, "end"),
+                line(cx+259, 149, cx+259+1000*zoom, 149, PAPER, 2.5)]
+        for tick in (0, 500, 1000):
+            x = cx + 259 + tick*zoom
+            out.append(line(x, 144, x, 154, PAPER, 2))
+        for tick in range(-6, 7):
+            x = cx + tick*1000*zoom
+            out.append(line(x, 188, x, 759, "#284452" if tick else "#42606c"))
+        for tick in range(11):
+            y = cy - tick*1000*zoom
+            out.append(line(left+18, y, left+694, y, "#243e4b"))
+
+        # Draw labels last so the line to mid cannot cross a measurement.
+        labels = []
+        out.append('<g stroke-dasharray="4 5">')
+        for i, j in ((0, 1), (1, 2), (0, 2)):
+            a, b = gates[lanes[i]], gates[lanes[j]]
+            x, y = xy(a)
+            u, v = xy(b)
+            offset = 52 if (i, j) == (0, 2) else -52
+            out += [line(x, y, x, y+offset, "#846e46"), line(u, v, u, v+offset, "#846e46"),
+                    line(x, y+offset, u, v+offset, GOLD, 1.4)]
+            tx, ty = (x+u)/2, (y+v)/2 + offset
+            labels += [f'<rect x="{tx-43:.2f}" y="{ty-13:.2f}" width="86" height="26" rx="6" fill="#102631"/>',
+                       text(tx, ty+6, meters(a, b), 16, GOLD, 650, "middle")]
+        out.append("</g>")
+
+        x, y = xy(center)
+        out += [line(cx, cy, x, y, color, 1.5),
+                text(cx-17, (cy+y)/2+5, meters(origin, center), 16, PAPER, 600, "end")]
+        for key in lanes:
+            gate = gates[key]
+            tower = point(key + ".inner")
+            sx, sy = xy(gate)
+            tx, ty = xy(tower)
+            out += [line(x, y, sx, sy, color, 1.5), line(sx, sy, tx, ty, color, 1.5),
+                    line(*xy(point(key+".melee")), *xy(point(key+".ranged")), MUTED, 2),
+                    mark("tower", (tx, ty), color, key+".inner", 1.1, tower),
+                    text(tx, ty-25, key.split(".")[1].upper(), 14, PAPER, 700, "middle", 1.5),
+                    mark("gate", (sx, sy), GOLD, key+" gate", 1.65, gate)]
+            for kind in ("melee", "ranged"):
+                name = key + "." + kind
+                out.append(mark(kind, xy(point(name)), color, name, 1.18, point(name)))
+
+        midpoint = [(a+b)/2 for a, b in zip(origin[:2], mid[:2])]
+        offset = distance(center, midpoint)
+        scale = " × ".join(f"{n:g}" for n in objects[core]["transform"]["scale"])
+        out += labels
+        out += [f'<circle cx="{x:.3f}" cy="{y:.3f}" r="{radius*zoom:.3f}" fill="#0a151e" '
+                f'stroke="{color}" stroke-width="2"/>', mark("core", (x, y), color, core, 1, center),
+                text(x+56, y+4, f"Core radius   {radius/100:.2f} m", 16, PAPER, 600),
+                text(x+56, y+32, f"Art scale   {scale}", 15, MUTED),
+                text(x-56, y+4, f"{offset:.1f} cm", 16, PAPER, 600, "end"),
+                text(x-56, y+32, "From halfway to the mid gate", 15, MUTED, 500, "end"),
+                mark("start", (cx, cy), color, start, 1.05, origin)]
+        seats = []
+        for slot, delta in sorted(objects[start]["seats"].items()):
+            p = world(origin, objects[start]["transform"]["rotationDeg"][1], delta)
+            seats.append(p)
+            out.append(mark("seat", xy(p), color, start+" seat "+slot, 2.1, p))
+        closest = min(distance(a, b) for i, a in enumerate(seats) for b in seats[:i])
+        out += [text(cx+56, cy-24, f"Nearest seats   {closest/100:.2f} m", 16, MUTED),
+                text(cx+56, cy+6, "Sanctuary", 16, PAPER, 600)]
+
+        columns = (257, 389, 534, 685)
+        out += [line(left+22, 781, left+690, 781, "#42606c"),
+                text(left+26, 819, "Lane", 16, MUTED, 600)]
+        for col, label in zip(columns, ("Core to gate", "Barracks pair", "Gate to inner", "Inner to outer")):
+            out.append(text(left+col, 819, label, 16, MUTED, 600, "end"))
+        for row, key in enumerate(lanes):
+            y = 866 + row*52
+            inner, outer = point(key+".inner"), point(key+".outer")
+            out += [line(left+22, y-29, left+690, y-29),
+                    text(left+26, y, key.split(".")[1].title(), 18, color, 650)]
+            pairs = ((center, gates[key]), (point(key+".melee"), point(key+".ranged")), (gates[key], inner))
+            for col, pair in zip(columns[:-1], pairs):
+                out.append(text(left+col, y, meters(*pair), 17, PAPER, 600, "end"))
+            coords = ", ".join(f"{n:.2f}" for n in outer)
+            out += [f"<g><title>{escape(key)}.outer   •   {coords} cm</title>",
+                    text(left+columns[-1], y, meters(inner, outer), 17, PAPER, 600, "end"), "</g>"]
+
+    for x, icon, label, size in ((54, "tower", "Inner tower", .95), (251, "gate", "Gate center", 1.65),
+                                 (446, "melee", "Melee barracks", 1.15), (666, "ranged", "Ranged barracks", 1.1),
+                                 (894, "seat", "Arrival seat", 2.1)):
+        out += [mark(icon, (x, 1047), GOLD if icon == "gate" else PAPER, size=size),
+                text(x+23, 1053, label, 16)]
+    out += [f'<g stroke-dasharray="4 5">{line(1102,1047,1150,1047,GOLD,1.5)}</g>',
+            text(1164, 1053, "Gate separation", 16),
+            text(40, 1100, "Distances are straight lines between centers in XY. Only the core circle shows collision. "
+                 "Outer towers are beyond the plan.", 17),
+            text(40, 1133, "Barracks spacing runs from melee to ranged. Check the clear openings, walls, tower reach and actual travel times in play.", 16, MUTED)]
+    return "\n".join([*out, "</svg>", ""])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -528,7 +668,7 @@ def main():
         parser.error("Choose a new or empty directory outside the map repository.")
     actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
     images = {"ashlar": render(doc), "crossing": crossing(doc, actors),
-              "sides": sides(doc, actors), "camps": clearings(doc, actors)}
+              "sides": sides(doc, actors), "camps": clearings(doc, actors), "bases": bases(doc)}
     dest.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         path = dest / (name + ".svg")
