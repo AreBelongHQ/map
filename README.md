@@ -1,5 +1,8 @@
 # Ember Coast | Ashlar
 
+> [!IMPORTANT]
+> **This repository is public. Never commit or push credentials.** Keep passwords, access tokens, private keys, webhook URLs and local configuration out of every commit. Use dummy values in examples. Check screenshots, logs, issues and pull requests before sharing them.
+
 Ashlar is the only playable map in development. Improve it in place for both factions. The menu is a separate presentation scene. Historical layouts remain in Git for recovery.
 
 Edit the world here. AreBelong adopts one reviewed Git commit for practice, Windows and the dedicated server. A newer map commit does not change a running match.
@@ -14,6 +17,14 @@ python -I -B preview.py ../map-preview
 ```
 
 Open `ashlar.svg` for the battlefield and `crossing.svg` for mid. Use a new output directory for repeat previews. The close-up shows the captured deck footprint, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground, skips out-of-range hits and generates the actual silhouettes. Confirm contact, visibility and paths in play.
+
+## Before you contribute
+
+Stage only the files you intend to share. Inspect `git diff --cached` before committing and `git log -p origin/main..HEAD` before pushing. Check every outgoing commit, including files deleted later. Keep private artwork, build output and machine-specific paths outside this checkout.
+
+If a credential was exposed, revoke or rotate it immediately and alert the maintainers privately. Share the affected commit and path without repeating the secret. See [GitHub's guidance on exposed credentials](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository).
+
+## What to edit
 
 - [Ashlar](ashlar/map.json) is the only editable layout. Increment its revision once per proposed release. Keep object keys, slot IDs and actor bindings stable. No reformatting unrelated rows.
 - Ashlar references [scene.json](ashlar/scene.json). This is a captured, read-only Unreal layer. It records existing level actors and their component transforms, meshes, material slots, collision modes and local foliage instances. Each instance has a stable slot within its captured component. Positions in the editable map take precedence over those in the baked layer. Re-exporting a level requires reviewing both the baked geometry and its navigation. Never regenerate the editable map from the level over an artist's changes.
