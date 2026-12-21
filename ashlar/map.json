@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 3,
+  "revision": 4,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1660,7 +1660,7 @@
         "transform": {
           "positionCm": [0, 0, 108.335],
           "rotationDeg": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "scale": [0.86, 0.86, 0.93]
         }
       },
       "bridge.116": {
@@ -1670,7 +1670,7 @@
         "transform": {
           "positionCm": [0, 0, 108.335],
           "rotationDeg": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "scale": [0.86, 0.86, 0.93]
         }
       },
       "bridge.118": {
@@ -1680,7 +1680,7 @@
         "transform": {
           "positionCm": [0, 0, 108.335],
           "rotationDeg": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "scale": [0.86, 0.86, 0.93]
         }
       },
       "bridge.120": {
@@ -1690,75 +1690,108 @@
         "transform": {
           "positionCm": [0, 0, 108.335],
           "rotationDeg": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "scale": [0.86, 0.86, 0.93]
         }
       }
     },
     "riverBeds": {
       "shelf.00": {
-        "alongCm": 954.0,
-        "acrossCm": 923.0,
-        "radiusCm": 63.0,
-        "heightCm": 17.0,
+        "alongCm": 910.0,
+        "acrossCm": 1020.0,
+        "radiusCm": 55.0,
+        "heightCm": 7.0,
         "leafCm": 0.0
       },
       "shelf.01": {
-        "alongCm": 1048.0,
-        "acrossCm": 1035.0,
-        "radiusCm": 111.0,
-        "heightCm": 22.0,
-        "leafCm": 159.0
+        "alongCm": 993.0,
+        "acrossCm": 1059.0,
+        "radiusCm": 79.0,
+        "heightCm": 13.0,
+        "leafCm": 137.0
       },
       "shelf.02": {
-        "alongCm": 1094.0,
-        "acrossCm": 1115.0,
-        "radiusCm": 128.0,
-        "heightCm": 36.0,
-        "leafCm": 99.0
+        "alongCm": 1118.0,
+        "acrossCm": 1150.0,
+        "radiusCm": 76.0,
+        "heightCm": 21.0,
+        "leafCm": 121.0
       },
       "shelf.03": {
-        "alongCm": 1174.0,
-        "acrossCm": 1206.0,
-        "radiusCm": 90.0,
-        "heightCm": 20.0,
+        "alongCm": 1135.0,
+        "acrossCm": 1233.0,
+        "radiusCm": 61.0,
+        "heightCm": 7.0,
         "leafCm": 0.0
       },
       "shelf.04": {
-        "alongCm": 1268.0,
-        "acrossCm": 1330.0,
-        "radiusCm": 83.0,
-        "heightCm": 19.0,
-        "leafCm": 145.0
+        "alongCm": 1260.0,
+        "acrossCm": 1360.0,
+        "radiusCm": 55.0,
+        "heightCm": 14.0,
+        "leafCm": 83.0
       },
       "shelf.05": {
-        "alongCm": 1356.0,
-        "acrossCm": 1460.0,
-        "radiusCm": 122.0,
-        "heightCm": 32.0,
-        "leafCm": 181.0
+        "alongCm": 1376.0,
+        "acrossCm": 1475.0,
+        "radiusCm": 100.0,
+        "heightCm": 29.0,
+        "leafCm": 193.0
       },
       "shelf.06": {
-        "alongCm": 1359.0,
-        "acrossCm": 1598.0,
-        "radiusCm": 101.0,
-        "heightCm": 23.0,
-        "leafCm": 99.0
+        "alongCm": 1390.0,
+        "acrossCm": 1610.0,
+        "radiusCm": 72.0,
+        "heightCm": 19.0,
+        "leafCm": 132.0
       },
       "shelf.07": {
-        "alongCm": 1354.0,
-        "acrossCm": 1857.0,
-        "radiusCm": 83.0,
-        "heightCm": 18.0,
-        "leafCm": 120.0
+        "alongCm": 1335.0,
+        "acrossCm": 1690.0,
+        "radiusCm": 58.0,
+        "heightCm": 12.0,
+        "leafCm": 0.0
       },
       "shelf.08": {
-        "alongCm": 1300.0,
-        "acrossCm": 1930.0,
-        "radiusCm": 44.0,
-        "heightCm": 12.0,
+        "alongCm": 1225.0,
+        "acrossCm": 1718.0,
+        "radiusCm": 33.0,
+        "heightCm": 11.0,
         "leafCm": 0.0
       }
     },
-    "props": {}
+    "props": {
+      "ford.ember.nw": {
+        "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
+        "transform": {
+          "positionCm": [-133, -1694, -41],
+          "rotationDeg": [0, -166, 0],
+          "scale": [1.18, 1.06, 0.83]
+        }
+      },
+      "ford.ember.se": {
+        "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
+        "transform": {
+          "positionCm": [-1675, -118, -49],
+          "rotationDeg": [0, -78, 0],
+          "scale": [1.22, 1.16, 0.88]
+        }
+      },
+      "ford.azure.se": {
+        "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
+        "transform": {
+          "positionCm": [133, 1694, -41],
+          "rotationDeg": [0, 14, 0],
+          "scale": [1.18, 1.06, 0.83]
+        }
+      },
+      "ford.azure.nw": {
+        "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
+        "transform": {
+          "positionCm": [1675, 118, -49],
+          "rotationDeg": [0, 102, 0],
+          "scale": [1.22, 1.16, 0.88]
+        }
+      }
+    }
   }
 }

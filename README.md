@@ -13,7 +13,7 @@ python -I -B validate.py
 python -I -B preview.py ../map-preview
 ```
 
-Open ashlar.svg in the preview directory. Use a new output directory for repeat previews. It shows placements only. Confirm visibility, pathfinding and silhouettes inside the game before shipping.
+Open `ashlar.svg` for the battlefield and `crossing.svg` for mid. Use a new output directory for repeat previews. The close-up shows the captured deck footprint, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground, skips out-of-range hits and generates the actual silhouettes. Confirm contact, visibility and paths in play.
 
 - [Ashlar](ashlar/map.json) is the only editable layout. Increment its revision once per proposed release. Keep object keys, slot IDs and actor bindings stable. No reformatting unrelated rows.
 - Ashlar references [scene.json](ashlar/scene.json). This is a captured, read-only Unreal layer. It records existing level actors and their component transforms, meshes, material slots, collision modes and local foliage instances. Each instance has a stable slot within its captured component. Positions in the editable map take precedence over those in the baked layer. Re-exporting a level requires reviewing both the baked geometry and its navigation. Never regenerate the editable map from the level over an artist's changes.

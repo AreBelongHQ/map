@@ -2,7 +2,7 @@
 
     python -I -B map/preview.py path/to/empty/output
 
-Open ashlar.svg in a browser. Hover markers for IDs and cm.
+Open ashlar.svg and crossing.svg in a browser. Hover markers for IDs and cm.
 The overview uses world scale. Camp details enlarge that same XY
 projection. The plate does not infer terrain, navigation, sight or lane paths.
 """
@@ -226,6 +226,98 @@ def render(doc):
     return "\n".join([*out, "</svg>", ""])
 
 
+def crossing(doc, actors):
+    """Plan view of the four bank groups. Sizes show inputs, not traced geometry."""
+    env = doc["environment"]
+    deck = actors["StaticMeshActor_16"]["components"][0]
+    cx, cy = 440, 472
+    extent = max((b["alongCm"] + b["acrossCm"])/math.sqrt(2) + max(b["radiusCm"], b["leafCm"])
+                 for b in env["riverBeds"].values())
+    zoom = 332 / max(2400, extent)
+
+    def xy(p):
+        return cx + zoom*p[1], cy - zoom*p[0]
+
+    def point(p, label, symbol):
+        x, y = xy(p)
+        desc = escape(f"{label}   •   X {p[0]:.1f}   Y {p[1]:.1f} cm")
+        return f'<g transform="translate({x:.2f} {y:.2f})"><title>{desc}</title>{symbol}</g>'
+
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="940" viewBox="0 0 1300 940" '
+           'font-family="Segoe UI, Arial, sans-serif" text-anchor="start">',
+           '<title>Ember Coast • Mid crossing placement detail</title>',
+           '<rect width="1300" height="940" fill="#0a151e"/>',
+           text(40, 37, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
+           text(38, 80, "Mid crossing", 34, weight=700),
+           text(834, 74, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
+           '<defs><clipPath id="field"><rect x="40" y="104" width="800" height="736" rx="12"/></clipPath></defs>',
+           '<g clip-path="url(#field)"><rect x="40" y="104" width="800" height="736" fill="#102631"/>']
+    for cm in range(-2000, 2001, 500):
+        x, y = xy((cm, cm))
+        out += [line(x, 104, x, 840), line(40, y, 840, y)]
+    # Captured UE cube has 100 cm sides. The deck length follows its local X.
+    hx, hy = [50 * n for n in deck["scale"][:2]]
+    yaw = deck["rotationDeg"][1]
+    corners = [xy(world(deck["positionCm"], yaw, (u, v, 0)))
+               for u, v in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
+    path = " ".join(f"{x:.2f},{y:.2f}" for x, y in corners)
+    out += [f'<polygon points="{path}" fill="#74675a" stroke="#f4d69f" stroke-width="2"/>',
+            '<path d="M150 762L395 517 M485 427L730 182" stroke="#f4d69f" stroke-dasharray="8 8" opacity=".6"/>',
+            text(115, 806, "EMBER", 18, TEAM["ember"], 700, "middle", 2),
+            text(765, 151, "AZURE", 18, TEAM["azure"], 700, "middle", 2),
+            text(cx, cy + 6, f"{2*hx/100:g} × {2*hy/100:g} m", 17, PAPER, 700, "middle")]
+    table = [text(880, 36, "MIRRORED SHELVES    /    CM", 14, GOLD, 700, spacing=2)]
+    columns = (910, 1004, 1100, 1180, 1250)
+    for x, label in zip(columns, ("ID", "Along", "Across", "Rock R", "Leaf")):
+        table.append(text(x, 79, label, 15, MUTED, 600, "end"))
+    blooms = []
+    for i, (key, bed) in enumerate(sorted(env["riverBeds"].items())):
+        s, t, r, h, leaves = (bed[a+"Cm"] for a in ("along", "across", "radius", "height", "leaf"))
+        number = key.split(".")[-1]
+        # CalderaBanks uses the fixed midlane diagonal and a bloom threshold of 150 cm.
+        tint = "#ff8694" if leaves > 150 else LEAF if leaves else "#b2adbd"
+        for x, value in zip(columns, (number, f"{s:g}", f"{t:g}", f"{r:g}", f"{leaves:g}")):
+            table.append(text(x, 117+31*i, value, 16, tint if x == 910 else PAPER, 600, "end"))
+        for sign in (-1, 1):
+            for side in (-1, 1):
+                p = world((0, 0, 0), 45, (s*sign, t*side, 0))
+                glyph = f'<circle r="{r*zoom:.2f}" fill="#837e92" stroke="#ccc5d3"/>'
+                if leaves:
+                    glyph += (f'<circle r="{leaves*zoom:.2f}" stroke="#72dfb9" '
+                              'fill="#176c54" fill-opacity=".72"/>')
+                if leaves > 150:
+                    blooms.append(point(p, key, '<circle r="6" fill="#ff8694" stroke="#481e2a"/>'))
+                out.append(point(p, f"{key}   •   rise {h:g} cm", glyph))
+    out.extend(blooms)
+    table += [line(880, 392, 1260, 392),
+              text(880, 430, "BRIDGE LANTERNS    /    XYZ SCALE", 14, GOLD, 700, spacing=1.5)]
+    for i, (key, obj) in enumerate(sorted(env["lanterns"].items())):
+        base, tf = actors[obj["parent"]], obj["transform"]
+        p = world(base["positionCm"], base["rotationDeg"][1], tf["positionCm"], base["scale"])
+        tint = TEAM["ember" if "Ember" in obj["asset"] else "azure"]
+        scale = "   ×   ".join(f"{n:g}" for n in tf["scale"])
+        table += [text(880, 468+i*31, key, 16, tint, 600),
+                  text(1258, 468+i*31, scale, 16, PAPER, 600, "end")]
+        out.append(point(p, f"{key}   •   {scale}", f'<circle r="8" stroke="#fff2d0" fill="{tint}"/>'))
+    count = 0
+    for key, prop in sorted(env["props"].items()):
+        p = prop["transform"]["positionCm"]
+        x, y = xy(p)
+        if 40 <= x <= 840 and 104 <= y <= 840:
+            out.append(point(p, key, '<path d="M-7 0H7 M0 -7V7" stroke="white" stroke-width="3"/>'))
+            count += 1
+    out += ['</g>', *table, line(880, 592, 1260, 592),
+            text(880, 630, "FIELD KEY", 14, GOLD, 700, spacing=2),
+            text(880, 668, "Grey discs show the rock radius.", 16, "#ccc5d3"),
+            text(880, 699, "Green rings show the leaf parameter.", 16, LEAF),
+            text(880, 730, "Pink centers indicate flowers.", 16, "#ff8694"),
+            text(880, 761, f"White crosses mark prop centers ({count}).", 16),
+            text(880, 792, "Gold edges trace the deck collider.", 16, GOLD),
+            line(40, 874, 40+500*zoom, 874, PAPER, 3), text(143, 880, "5 m", 15),
+            text(40, 916, "X points up and Y points right. Hover for coordinates. Check terrain contact, visibility and pathfinding in Unreal.", 16, MUTED)]
+    return "\n".join([*out, "</svg>", ""])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New or empty directory outside the map repository")
@@ -234,7 +326,9 @@ def main():
         parser.error("Choose a new or empty directory outside the map repository.")
     api = runpy.run_path(str(ROOT / "validate.py"))
     api["validate"](ROOT)
-    images = {name: render(json.loads((ROOT / name / "map.json").read_bytes())) for name in api["BASE"]}
+    doc = json.loads((ROOT / "ashlar/map.json").read_bytes())
+    actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
+    images = {"ashlar": render(doc), "crossing": crossing(doc, actors)}
     dest.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         path = dest / (name + ".svg")
