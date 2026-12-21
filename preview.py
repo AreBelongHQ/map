@@ -4,6 +4,7 @@
     python -I -B map/preview.py --check-homes path/to/observed.json
     python -I -B map/preview.py --check-camp-pairs
     python -I -B map/preview.py --shop-at 13850 -15800 90
+    python -I -B map/preview.py --shop-access
     python -I -B map/preview.py --inspect-tree tree.001
     python -I -B map/preview.py --trees-near -8400 -1700
     python -I -B map/preview.py --inspect-canopy Actor_30.HierarchicalInstancedStaticMesh.i00122
@@ -13,7 +14,7 @@ Open ashlar.svg, crossing.svg, sides.svg, camps.svg, bases.svg, towers.svg and g
 in a browser. Hover markers for IDs and cm.
 Use camp-homes.json as the reference for an observed spawn or return.
 The overview uses world scale. Camp details enlarge that same XY
-projection. The plate does not infer terrain, navigation, sight or lane paths.
+projection. Only the side detail plots the outer lane routes. Check movement and sight in play.
 """
 import argparse
 from html import escape
@@ -325,6 +326,71 @@ def shop_at(doc, shops, position):
     return {"shop": None, "prices": {}}
 
 
+def side_route(doc, lane):
+    """v47 bridge approaches, Ember to Azure. Omit collinear waypoints."""
+    start, end = (doc["gates"][team + "." + lane]["centerCm"][:2] for team in ("ember", "azure"))
+    c = max(map(abs, start))
+    bends = [(-c, .62*c), (-1.075*c, .925*c), (-.925*c, 1.075*c), (-.62*c, c)]
+    if lane == "top":
+        bends = [(y, x) for x, y in bends]
+    return [start, *bends, end]
+
+
+def lane_projection(route, position):
+    """Return lateral distance, distance along the lane and closest XY, all in cm."""
+    travel = 0
+    best = None
+    for a, b in zip(route, route[1:]):
+        dx, dy = b[0]-a[0], b[1]-a[1]
+        length = math.hypot(dx, dy)
+        t = ((position[0]-a[0])*dx + (position[1]-a[1])*dy) / (length * length)
+        t = max(0, min(1, t))
+        foot = (a[0]+dx*t, a[1]+dy*t)
+        candidate = (math.dist(position[:2], foot), travel + t*length, foot)
+        if best is None or candidate[0] < best[0]:
+            best = candidate
+        travel += length
+    return best
+
+
+def shop_access(doc, shops):
+    """Plan-view estimates. The height probe is independent of route symmetry."""
+    speed, sample_z = 650, 90
+    wave = 100 + 65  # Ordinary formation offset and creep body radius.
+    rows = {}
+    for key, lane in (("shop.nw", "top"), ("shop.se", "bottom")):
+        shop = shops[key]
+        beacon = doc["environment"]["props"][shop["anchor"]]["transform"]["positionCm"]
+        route = side_route(doc, lane)
+        distance, along, foot = lane_projection(route, beacon)
+        turn = min(route[1:-1], key=lambda p: math.dist(p, beacon[:2]))
+        gap = distance - shop["radiusCm"]
+        detour = max(0, gap)
+        entry = tuple(f + (b-f) * detour / distance for f, b in zip(foot, beacon)) if detour else foot
+        outer = {}
+        for team in ("ember", "azure"):
+            tower = f"{team}.{lane}.outer"
+            pos = doc["objects"][tower]["transform"]["positionCm"]
+            offset, station, _ = lane_projection(route, pos)
+            outer[tower] = offset + abs(station-along) + detour
+        first, last = sorted(outer, key=outer.get)
+        lead = outer[last] - outer[first]
+        rows[key] = {
+            "routeXYCm": route, "nearestTurnXYCm": turn, "closestXYCm": foot, "entryXYCm": entry,
+            "centerlineCm": distance, "waveGapCm": gap-wave,
+            "oneWayCm": detour, "oneWaySeconds": detour/speed, "roundTripSeconds": 2*detour/speed,
+            "offersAtSampleZ": shop_at(doc, shops, [*beacon[:2], sample_z])["shop"] == key,
+            "outerApproachCm": outer, "shorterOuter": first if lead > 1e-8 else None,
+            "leadCm": lead, "leadSeconds": lead/speed,
+        }
+    nw, se = rows["shop.nw"], rows["shop.se"]
+    paired = all(math.isclose(nw["outerApproachCm"][a+".top.outer"],
+                              se["outerApproachCm"][b+".bottom.outer"], abs_tol=1e-8)
+                 for a, b in (("ember", "azure"), ("azure", "ember")))
+    return {"speedCmPerSecond": speed, "waveHalfWidthCm": wave, "sampleZCm": sample_z,
+            "pairedOuterApproaches": paired, "shops": rows}
+
+
 def draw_shops(out, doc, shops):
     for key, row in shops.items():
         p = doc["environment"]["props"][row["anchor"]]["transform"]["positionCm"]
@@ -538,6 +604,7 @@ def crossing(doc, actors):
 def sides(doc, actors, shops):
     """Show both v47 side decks at the same scale, with north fixed to +X."""
     zoom = .128
+    access = shop_access(doc, shops)
     out = ['<title>Ember Coast • Side crossing placements</title>',
            '<style>.prop {color:#f4f3e9} .prop:hover,.prop:focus {color:#ffd77e} '
            '.halo {opacity:0;pointer-events:none} .prop:hover .halo,.prop:focus .halo {opacity:1}</style>',
@@ -577,12 +644,30 @@ def sides(doc, actors, shops):
             out.append(line(cx+offset, 159, cx+offset, 799))
             if abs(cm) < 2500:
                 out.append(line(cx-356, 479+offset, cx+356, 479+offset))
+        info = access["shops"][key]
+        route = " ".join(f"{x:.2f},{y:.2f}" for x, y in map(xy, info["routeXYCm"]))
+        tx, ty = info["nearestTurnXYCm"]
+        px, py = xy((tx, ty))
+        out.append(f'<clipPath id="lane{suffix}"><rect x="{cx-356}" y="159" width="712" height="640"/></clipPath>')
         hx, hy = [50 * n for n in deck["scale"][:2]]
         corners = [xy(world(origin, yaw, (x, y, 0)))
                    for x, y in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
         path = " ".join(f"{x:.2f},{y:.2f}" for x, y in corners)
+        width = 2 * zoom * access["waveHalfWidthCm"]
+        fx, fy = xy(info["closestXYCm"])
+        ex, ey = xy(info["entryXYCm"])
         out += [f'<polygon points="{path}" fill="#645e54" stroke="{GOLD}" stroke-width="2">'
                 f'<title>StaticMeshActor_{suffix} • Deck collider</title></polygon>',
+                f'<g clip-path="url(#lane{suffix})">',
+                f'<polyline class="wave" points="{route}" fill="none" stroke="{CAMP}" stroke-opacity=".15" '
+                f'stroke-linejoin="round" stroke-width="{width:.2f}" pointer-events="none"/>',
+                f'<polyline points="{route}" fill="none" stroke="{CAMP}" stroke-width="2" '
+                f'stroke-dasharray="8 5" pointer-events="none"/>',
+                f'<path class="detour" d="M{fx:.2f} {fy:.2f}L{ex:.2f} {ey:.2f}" stroke="{GOLD}" stroke-width="3">'
+                f'<title>Off lane • {info["oneWayCm"]:.1f} cm to offer radius</title></path>',
+                f'<circle cx="{px:.2f}" cy="{py:.2f}" r="5" fill="{CAMP}">'
+                f'<title>Nearest turn • X {tx:g} Y {ty:g} cm</title></circle></g>',
+                f'<rect x="{cx-49}" y="464" width="98" height="30" rx="5" fill="#433f40"/>',
                 text(cx, 485, f"{hx/50:g} × {hy/50:g} m", 17, PAPER, 650, "middle")]
         shop = shops[key]
         beacon = doc["environment"]["props"][shop["anchor"]]["transform"]["positionCm"]
@@ -590,9 +675,17 @@ def sides(doc, actors, shops):
         dx, dy, _ = world((0, 0, 0), -yaw, [a-b for a, b in zip(beacon, origin)])
         gap = math.hypot(max(0, abs(dx)-hx), max(0, abs(dy)-hy)) - shop["radiusCm"]
         out += [f'<circle class="reach" cx="{u:.2f}" cy="{v:.2f}" r="{shop["radiusCm"]*zoom:.2f}" '
-                f'fill="none" stroke="{LEAF}" stroke-width="2" stroke-dasharray="6 4">'
+                f'clip-path="url(#lane{suffix})" fill="none" stroke="{LEAF}" stroke-width="2" stroke-dasharray="6 4">'
                 f'<title>{key} • {gap:+.1f} cm to deck edge</title></circle>',
                 text(cx-336, 773, f"Tidepost to deck edge   {gap/100:+.2f} m", 15, LEAF, 650)]
+        tower = info["shorterOuter"]
+        lead = (f"{tower.split('.')[0].title()} outer ahead by {info['leadSeconds']:.2f} s"
+                if tower else "Outer approaches tied")
+        if not info["offersAtSampleZ"]:
+            lead = f"No offer at Z {access['sampleZCm']} cm"
+        out.append(text(cx-356, 826, f"Wave gap {info['waveGapCm']/100:+.2f} m    •    "
+                        f"Off lane {info['oneWayCm']/100:.2f} m / {info['oneWaySeconds']:.2f} s    •    {lead}",
+                        16, PAPER, 600))
         out += [text(cx-356, 948, name.upper() + "    /    PROP", 14, GOLD, 700, spacing=1),
                 text(cx-74, 948, "MESH", 14, MUTED, 600),
                 text(cx+137, 948, "YAW", 14, MUTED, 600, "end"),
@@ -626,13 +719,15 @@ def sides(doc, actors, shops):
         rows = max(rows, count)
         out.append(text(cx+356, 139, f"{count} editable prop centers", 16, MUTED, 500, "end"))
     for x, key, label in ((46, "prop", "Editable prop"), (258, "reed", "Captured reed"), (480, "shelf", "Silver shelf")):
-        out += [f'<g transform="translate({x} 845)">{glyphs[key]}</g>', text(x+16, 851, label)]
-    out += [line(690, 845, 740, 845, GOLD, 2), text(756, 851, "Deck collider"),
-            f'<path d="M950 845h48" stroke="{LEAF}" stroke-width="2" stroke-dasharray="6 4"/>',
-            text(1010, 851, "Tidepost reach"),
-            line(1390, 845, 1390+500*zoom, 845, PAPER, 3), text(1465, 851, "5 m"),
+        out += [f'<g transform="translate({x} 858)">{glyphs[key]}</g>', text(x+16, 864, label)]
+    out += [line(690, 858, 740, 858, GOLD, 2), text(756, 864, "Deck collider"),
+            f'<path d="M950 858h48" stroke="{LEAF}" stroke-width="2" stroke-dasharray="6 4"/>',
+            text(1010, 864, "Tidepost reach"),
+            f'<path d="M1180 858h48" stroke="{CAMP}" stroke-width="2" stroke-dasharray="8 5"/>',
+            text(1240, 864, "Lane route"),
+            line(1390, 858, 1390+500*zoom, 858, PAPER, 3), text(1465, 864, "5 m"),
             text(40, 899, "X points up and Y points right. Hover a marker or focus a prop row to locate the pivot. "
-                 "Scale affects the artwork. Check clearance in play.", 16, MUTED)]
+                 f"Outer approaches follow the lane at {access['speedCmPerSecond']} cm/s. Verify in play.", 16, MUTED)]
     height = 995 + 34 * rows
     return "\n".join([f'<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="{height}" '
                       f'viewBox="0 0 1540 {height}" font-family="Segoe UI, Arial, sans-serif" color="white">',
@@ -1490,6 +1585,7 @@ def main():
     mode.add_argument("--inspect-package", metavar="KEY", help="Print direct map and scene references as JSON")
     mode.add_argument("--shop-at", nargs=3, type=float, metavar=("X", "Y", "Z"),
                       help="Check Tidepost offers at a world position in cm")
+    mode.add_argument("--shop-access", action="store_true", help="Compare Tidepost approaches as JSON")
     args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
     try:
@@ -1498,6 +1594,9 @@ def main():
         shops = api["load"](ROOT / "ashlar/shops.json")["shops"]
         if args.shop_at is not None:
             print(json.dumps(shop_at(doc, shops, args.shop_at), indent=2))
+            return
+        if args.shop_access:
+            print(json.dumps(shop_access(doc, shops), indent=2))
             return
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, OSError, RecursionError) as error:
         parser.error(f"Map validation failed. {error}")

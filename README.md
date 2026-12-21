@@ -106,6 +106,14 @@ Follow either outside lane to its bend. The gold stall symbol in `ashlar.svg` ma
 
 Test a position in world centimeters with `python -I -B preview.py --shop-at 13850 -15800 90`. Change the signs of X and Y for the opposite approach. A point must be within 650 cm horizontally and 250 cm vertically of the beacon. Both limits include the boundary. The command reports local offers only. It never spends gold or changes an inventory.
 
+Run `python -I -B preview.py --shop-access` for both approaches as JSON. In `sides.svg`, the purple dashes follow the v47 bridge approaches between the authored gates. The shaded band covers the usual wave width. Hover over the purple dot for the nearest turn. The short gold line starts at the closest point on the route, which can fall between turns, and ends at the offer radius (`entryXYCm`).
+
+- **Wave gap** measures from the offer edge to the ordinary formation envelope, 100 cm of lateral offset plus 65 cm of body radius. A negative gap means overlap. Check turns, combat and displaced units in play.
+- **Off lane** measures from the closest centerline point to the offer edge. When the point is inside the radius, the detour is zero and `entryXYCm` equals that point. Times assume 650 cm/s. A return retraces the same segment.
+- **Outer approach** joins each tower center to the lane, follows it to that departure point and adds the one-way detour. The lead compares opponents on the same lane. `pairedOuterApproaches` compares opposite towers after a half-turn.
+
+Matching approaches can still overlap the wave or miss the height limit. `offersAtSampleZ` tests each beacon XY at world Z 90 cm. These estimates omit terrain, collision, acceleration and pathfinding.
+
 Edit `ashlar/shops.json` alongside `ashlar/map.json`. Keep their revision numbers equal. Each counter uses the position of its named beacon under `environment.props`. Turn the opposite placement 180 degrees around mid and keep prices and reach identical. Leave prices above resale and below ordinary cost. Confirm actual walking routes, ward limits and enemy vision in play.
 
 The current game importer reads the scenery. Local checkout requires a matched game revision that consumes the additional shop file and enforces range, life state, inventory and gold on the server. Regular purchases and courier orders retain their normal prices.
