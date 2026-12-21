@@ -12,8 +12,8 @@ may move up to 180 cm horizontally. Member spawn coordinates are local to
 the camp. Keep 201 cm leader to flanker and 172 cm between flankers.
 
 Nonblocking scenery uses up to 256 named props. Use an UnderstoryV22 or
-BridgeLanternsV2 static mesh, optionally with an UnderstoryV22 material
-at slot zero. Prop centers stay inside ±18000 cm XY and ±2000 cm Z.
+BridgeLanternsV2 static mesh. Only UnderstoryV22 meshes accept a foliage
+material at slot zero. Prop centers stay inside ±18000 cm XY and ±2000 cm Z.
 Lantern offsets stay within ±500 cm per axis. Both support ±360 degrees
 and positive scales from 0.1 to 3.0.
 
@@ -361,6 +361,10 @@ def environment(name, env, assets, gates):
               label + " wrong actor or material slot")
         ref(assets, s["material"], "M_", label)
         check(assets[s["material"]]["package"] == "AreBelongMOBA/" + group, label + " wrong surface group")
+        if label == "water":
+            # This package also contains paving materials.
+            check(assets[s["material"]]["file"] in ("M_BerylChannel.uasset", "M_Lagoon.uasset"),
+                  "water needs M_BerylChannel or M_Lagoon")
 
     lamps = env["lanterns"]
     indices = (114, 116, 118, 120)
@@ -396,6 +400,8 @@ def environment(name, env, assets, gates):
         if "material" in prop:
             ref(assets, prop["material"], "M_", key)
             check(assets[prop["material"]]["package"] == "AreBelongMOBA/UnderstoryV22", key + " invalid material")
+            check(assets[prop["asset"]]["package"] == assets[prop["material"]]["package"],
+                  key + " uses a lantern mesh. Omit material to keep its built-in finish")
         pos = transform(prop["transform"], key)
         vector(pos, -18000, 18000, key)
         number(pos[2], -2000, 2000, key + " elevation")

@@ -81,7 +81,18 @@ The check reports slots more than 1 cm or 1 degree from the current map, using t
 
 ## Environment
 
-Use environment.surfaces for water and road materials, lanterns for relative bridge fixtures, and riverBeds for nine mirrored shore groups. Along and across use the midlane diagonal. The game samples the terrain for height. Add new decorative objects by key under environment.props. Each uses an approved mesh, a world transform and optionally a slot-zero material. Props neither block movement nor grant vision. An example of the format follows.
+In `environment.surfaces`, keep the actor and slot zero fixed. Choose a material by its full registry key and check the result in play at normal camera height.
+
+| Surface | Package | Material |
+| --- | --- | --- |
+| Water | `CalderaStonesV1796_03` | `M_BerylChannel` or `M_Lagoon` |
+| Road | `CalderaStrataV1841_03` | `M_BasaltWay` or `M_CoralWay` |
+
+The water package also contains older paving materials. Use the road package for paving, even when the material names match.
+
+Use `lanterns` for relative bridge fixtures and `riverBeds` for nine mirrored shore groups. Along and across use the midlane diagonal. The game samples the terrain for height.
+
+Add decorative objects by key under `environment.props`. Props neither block movement nor grant vision. Omit `material` to keep the mesh finish, as in the fern below. Only `UnderstoryV22` meshes accept the optional `M_ForestUnderstory` override at slot zero. Keep the built-in finish on `BridgeLanternsV2` meshes to avoid leaf cutouts on the lanterns.
 
 ```json
 {
