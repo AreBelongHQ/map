@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 20,
+  "revision": 21,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1859,17 +1859,17 @@
       "inlet.azure.se.lip": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
         "transform": {
-          "positionCm": [-601, 2524, -156],
-          "rotationDeg": [0, 65, 0],
-          "scale": [1.36, 1.31, 0.98]
+          "positionCm": [-537, 2513, -150],
+          "rotationDeg": [4, 101, 7],
+          "scale": [1.57, 1.54, 0.19]
         }
       },
       "inlet.ember.nw.lip": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
         "transform": {
-          "positionCm": [601, -2524, -156],
-          "rotationDeg": [0, -115, 0],
-          "scale": [1.36, 1.31, 0.98]
+          "positionCm": [537, -2513, -150],
+          "rotationDeg": [4, -79, 7],
+          "scale": [1.57, 1.54, 0.19]
         }
       },
       "inlet.azure.se.root": {
