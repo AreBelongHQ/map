@@ -4,6 +4,7 @@
     python -I -B map/preview.py --check-homes path/to/observed.json
     python -I -B map/preview.py --check-camp-pairs
     python -I -B map/preview.py --inspect-tree tree.001
+    python -I -B map/preview.py --trees-near -8400 -1700
     python -I -B map/preview.py --inspect-canopy Actor_30.HierarchicalInstancedStaticMesh.i00122
     python -I -B map/preview.py --inspect-package AreBelongMOBA/MossOutcropV38
 
@@ -1223,6 +1224,26 @@ def canopy_report(doc, actors, query):
     return "\n".join(lines)
 
 
+def nearby_trees(doc, actors, xy):
+    """Find both kinds of tree from an arbitrary world point, without a scene ID."""
+    if not math.isfinite(math.hypot(*xy)):
+        raise ValueError("Use two finite world coordinates in cm.")
+    trees = [(k, v["actor"], v["transform"]["positionCm"])
+             for k, v in doc["objects"].items() if v["script"] == "tree.break"]
+    canopy = [(k, c["mesh"].split(".")[-1], p) for k, c, _, p in canopy_instances(actors)]
+    lines = [f"World XY ({xy[0]:z.2f}, {xy[1]:z.2f}) cm | Offsets from query to pivot"]
+    for label, group in (("Breakable records (tree.break)", trees), ("Decorative pivots (NO_COLLISION)", canopy)):
+        lines.append(f"\n{label}")
+        nearest = sorted((math.dist(xy, p[:2]), k, name, p) for k, name, p in group)[:2]
+        if not nearest:
+            lines.append("  None")
+        for cm, key, name, p in nearest:
+            dx, dy = p[0] - xy[0], p[1] - xy[1]
+            lines.append(f"  {cm:9.2f} cm XY  dX {dx:+z.2f}  dY {dy:+z.2f}  {key} / {name}")
+    lines.append("\nCheck visible crowns, movement clearance and tree availability in play.")
+    return "\n".join(lines)
+
+
 def tree_report(doc, actors, homes, query):
     """Compare authored tree approaches, matching opposite pivots in XY only."""
     trees = {k: v for k, v in doc["objects"].items() if v["script"] == "tree.break"}
@@ -1322,6 +1343,8 @@ def main():
                       help="Compare opposite camp formations without writing files")
     mode.add_argument("--inspect-tree", metavar="ID", help="Inspect a tree and its opposite without writing files")
     mode.add_argument("--inspect-canopy", metavar="ID", help="Inspect a captured tree instance by full scene ID")
+    mode.add_argument("--trees-near", nargs=2, type=float, metavar=("X", "Y"),
+                      help="Find nearby breakable and decorative tree pivots in world XY cm")
     mode.add_argument("--inspect-package", metavar="KEY", help="Print direct map and scene references as JSON")
     args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
@@ -1358,9 +1381,11 @@ def main():
             parser.error(str(error))
         print(json.dumps(report, indent=2, sort_keys=True))
         return
-    if args.inspect_tree is not None or args.inspect_canopy is not None:
+    if args.inspect_tree is not None or args.inspect_canopy is not None or args.trees_near is not None:
         try:
-            if args.inspect_canopy is not None:
+            if args.trees_near is not None:
+                print(nearby_trees(doc, actors, args.trees_near))
+            elif args.inspect_canopy is not None:
                 print(canopy_report(doc, actors, args.inspect_canopy))
             else:
                 print(tree_report(doc, actors, homes, args.inspect_tree))

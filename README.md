@@ -73,6 +73,12 @@ Keep each inner edge **more than 200 cm from the lane centerline**. That leaves 
 
 At the original orientation, centers 1,300 cm apart leave 620 cm clear. Moving both buildings 10 cm inward leaves exactly 600 cm. Moving both 11 cm inward leaves 598 cm and fails validation. Check the opening in `bases.svg` and test both attack and retreat in play.
 
+### Find trees near a world position
+
+Use `python -I -B preview.py --trees-near -8400 -1700` to start from a world XY position in centimeters. This example uses the Moss camp center. Replace both numbers to compare another point without editing the map or writing files.
+
+The report lists the two nearest breakable tree records and the two nearest decorative canopy pivots. Distances ignore height. Signed offsets give the pivot position minus the query position on each world axis, in cm. Use an ID with `--inspect-tree` or `--inspect-canopy` for details. Verify actual crown coverage, movement and targetability in play.
+
 ### Inspect a breakable tree
 
 Run `python -I -B preview.py --inspect-tree tree.001` to inspect a tree by ID or actor name (`ArenaTree_1`) without writing files. The report pairs exact opposite XY positions and lists unpaired records. The report identifies the captured crown art separately from the collision proxy. Compare distances to nearby breakable trees, captured noncolliding tree instances, editable props, camp anchors and slot homes. The nearest slot home may belong to a different camp from the nearest anchor. Measurements use horizontal distances and world XYZ in cm. Check which trees are visible and selectable in play, then test routes before and after felling.
