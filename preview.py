@@ -311,6 +311,71 @@ def render(doc):
     return "\n".join([*out, "</svg>", ""])
 
 
+def river_props(env, actors, corners):
+    """Locate editable mid props against the nearest captured canopy in XY."""
+    center, zoom = (325, 1328), .067
+
+    def xy(p):
+        return center[0] + zoom*p[1], center[1] - zoom*p[0]
+
+    def inside(p):
+        return max(abs(p[0]), abs(p[1])) <= 4000
+
+    trees = [(key, p) for key, _, _, p in canopy_instances(actors)]
+    out = ['<style>.bank {color:#f4f3e9} .bank:hover,.bank:focus {color:#ffd77e} '
+           '.guide {opacity:0;pointer-events:none} .bank:hover .guide,.bank:focus .guide {opacity:1}</style>',
+           line(40, 955, 1260, 955),
+           text(40, 1000, "River approaches", 28, weight=700),
+           text(40, 1032, "White arrows show prop yaw. Green dots mark canopy pivots.", 16, MUTED),
+           '<rect x="40" y="1043" width="570" height="570" rx="12" fill="#102631"/>']
+    for cm in range(-4000, 4001, 1000):
+        x, y = xy((cm, cm))
+        out += [line(x, 1060, x, 1596), line(57, y, 593, y)]
+    path = " ".join(f"{x:.2f},{y:.2f}" for x, y in map(xy, corners))
+    out.append(f'<polygon points="{path}" fill="#74675a" stroke="#f4d69f"/>')
+    for key, point in trees:
+        if inside(point):
+            x, y = xy(point)
+            out.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="5" fill="{LEAF}"><title>{escape(key)}</title></circle>')
+    out += [text(644, 993, "EDITABLE PROPS    /    ±40 M PER AXIS", 14, GOLD, 700, spacing=1.5),
+            text(644, 1030, "ID", 15, MUTED, 600), text(932, 1030, "Mesh", 15, MUTED, 600),
+            text(1144, 1030, "Yaw", 15, MUTED, 600, "end"), text(1256, 1030, "Tree ΔXY", 15, MUTED, 600, "end")]
+    row = 1064
+    for key, item in sorted(env["props"].items()):
+        t = item["transform"]
+        p, yaw = t["positionCm"], t["rotationDeg"][1]
+        if not inside(p):
+            continue
+        mesh = item["asset"].split(".")[-1].removeprefix("SM_")
+        x, y = xy(p)
+        tip = f"{key}   •   {mesh}   •   XYZ {p} cm   •   Rotation {t['rotationDeg']}°   •   Scale {t['scale']}"
+        guide = f'<circle cx="{x:.2f}" cy="{y:.2f}" r="13" fill="none" stroke="{GOLD}" stroke-width="2"/>'
+        dist = "—"
+        if trees:
+            gap, tree, pos = min((math.dist(p[:2], q[:2]), name, q) for name, q in trees)
+            dist = f"{gap/100:.2f} m"
+            tip += f"   •   Nearest canopy {tree} at {gap:.1f} cm in XY"
+            if inside(pos):
+                guide += line(x, y, *xy(pos), GOLD, 2)
+        short = key if len(key) <= 29 else key[:17] + "…" + key[-11:]
+        heading = f"{round(yaw, 2) or 0:.2f}".rstrip("0").rstrip(".")
+        out += [f'<g class="bank" tabindex="0"><title>{escape(tip)}</title>',
+                f'<rect x="642" y="{row-22}" width="618" height="31" fill="transparent"/>',
+                f'<g font-family="Consolas, monospace">{text(644, row, short, 14, "currentColor", 600)}</g>',
+                text(932, row, mesh[:16], 14, "currentColor"),
+                text(1144, row, f"{heading}°", 14, "currentColor", 500, "end"),
+                text(1256, row, dist, 15, "currentColor", 600, "end"),
+                f'<g class="guide">{guide}</g>',
+                f'<g transform="translate({x:.2f} {y:.2f}) rotate({yaw:.3f})">',
+                '<circle r="4" fill="currentColor" stroke="#102631"/>',
+                '<path d="M-3 -6L0 -12L3 -6Z" fill="currentColor"/></g></g>']
+        row += 31
+    bottom = max(1652, row+20)
+    out += [text(40, bottom, "Hover or focus a row to locate the prop. Tree distances measure pivot spacing in XY. "
+                 "Test silhouettes and movement in Unreal.", 16, MUTED)]
+    return out, bottom + 30
+
+
 def crossing(doc, actors):
     """Plan view of the four bank groups. Sizes show inputs, not traced geometry."""
     env = doc["environment"]
@@ -328,10 +393,16 @@ def crossing(doc, actors):
         desc = escape(f"{label}   •   X {p[0]:.1f}   Y {p[1]:.1f} cm")
         return f'<g transform="translate({x:.2f} {y:.2f})"><title>{desc}</title>{symbol}</g>'
 
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="940" viewBox="0 0 1300 940" '
+    # Captured UE cube has 100 cm sides. The deck length follows its local X.
+    hx, hy = [50 * n for n in deck["scale"][:2]]
+    yaw = deck["rotationDeg"][1]
+    corners = [world(deck["positionCm"], yaw, (u, v, 0))
+               for u, v in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
+    field, height = river_props(env, actors, corners)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="{height}" viewBox="0 0 1300 {height}" '
            'font-family="Segoe UI, Arial, sans-serif" text-anchor="start">',
            '<title>Ember Coast • Mid crossing placement detail</title>',
-           '<rect width="1300" height="940" fill="#0a151e"/>',
+           f'<rect width="1300" height="{height}" fill="#0a151e"/>',
            text(40, 37, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
            text(38, 80, "Mid crossing", 34, weight=700),
            text(834, 74, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
@@ -340,12 +411,7 @@ def crossing(doc, actors):
     for cm in range(-2000, 2001, 500):
         x, y = xy((cm, cm))
         out += [line(x, 104, x, 840), line(40, y, 840, y)]
-    # Captured UE cube has 100 cm sides. The deck length follows its local X.
-    hx, hy = [50 * n for n in deck["scale"][:2]]
-    yaw = deck["rotationDeg"][1]
-    corners = [xy(world(deck["positionCm"], yaw, (u, v, 0)))
-               for u, v in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
-    path = " ".join(f"{x:.2f},{y:.2f}" for x, y in corners)
+    path = " ".join(f"{x:.2f},{y:.2f}" for x, y in map(xy, corners))
     out += [f'<polygon points="{path}" fill="#74675a" stroke="#f4d69f" stroke-width="2"/>',
             '<path d="M150 762L395 517 M485 427L730 182" stroke="#f4d69f" stroke-dasharray="8 8" opacity=".6"/>',
             text(115, 806, "EMBER", 18, TEAM["ember"], 700, "middle", 2),
@@ -400,7 +466,7 @@ def crossing(doc, actors):
             text(880, 792, "Gold edges trace the deck collider.", 16, GOLD),
             line(40, 874, 40+500*zoom, 874, PAPER, 3), text(143, 880, "5 m", 15),
             text(40, 916, "X points up and Y points right. Hover for coordinates. Check terrain contact, visibility and pathfinding in Unreal.", 16, MUTED)]
-    return "\n".join([*out, "</svg>", ""])
+    return "\n".join([*out, *field, "</svg>", ""])
 
 
 def sides(doc, actors):

@@ -19,7 +19,7 @@ python -I -B preview.py ../map-preview
 Open the generated SVGs in a browser. Use a new output directory for repeat previews.
 
 - `ashlar.svg` shows the whole battlefield and camp formations.
-- `crossing.svg` shows the mid deck, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground and generates the actual silhouettes.
+- `crossing.svg` shows the mid deck, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground and generates the actual silhouettes. The wider river view below the deck lists editable props within 40 m of center on each axis. Hover or focus a row to check its heading and the XY distance to the nearest captured canopy pivot. Use this spacing to plan camera checks. It does not measure visibility or collision.
 - `sides.svg` compares both outer bridges at the same scale. White crosses mark editable props. Hover over a cross or focus its row to locate the pivot. The two lists show mesh, yaw and visual scale along X, Y and Z. Hover for the full transform. Dots and squares mark captured reed and shelf centers.
 - `guardian.svg` shows the Millrace within 50 m of `river.guardian` in XY. Crosses mark editable prop pivots. Hover over a marker or focus its row to locate the prop. The survey includes captured wheel, sluice, stone and planting positions. Check mesh extents and access in play.
 - `camps.svg` aligns all four formations to face up. Compare selection circles and slot headings with the leash and nearby scenery. The camp members follow their parent transform. Nearby scenery stays in world coordinates.
