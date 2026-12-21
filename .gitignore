@@ -23,6 +23,9 @@ service-account*.json
 *.log
 *.json.bak
 *.json.tmp
+camp-homes.json
+observed-spawn.json
+observed-return.json
 *.svg
 *.uasset
 *.umap

@@ -22,6 +22,7 @@ Open the generated SVGs in a browser. Use a new output directory for repeat prev
 - `crossing.svg` shows the mid deck, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground and generates the actual silhouettes.
 - `sides.svg` compares both outer bridges at the same scale. Hover over a marker for its ID and coordinates. White crosses mark editable props. Dots and squares mark captured reed and shelf centers.
 - `camps.svg` aligns all four formations to face up. Compare selection circles and slot headings with the leash and nearby scenery. The camp members follow their parent transform. Nearby scenery stays in world coordinates.
+- `camp-homes.json` gives the expected world position and facing for every camp slot.
 
 Confirm terrain contact, visibility and paths in play.
 
@@ -45,6 +46,19 @@ World units are centimeters. X points up and Y points right on the overview. Rot
 Use objects such as ember.core, azure.mid.outer and ember.bottom.ranged. Lane 0 is mid, 1 is bottom and 2 is top. Each gate has one shared lane center and separate melee and ranged transforms. The ranged partner is spawned by the server, so it has no baked actor name. Its XY and facing are authored. Both partners project to the ground. Each sanctuary supplies five local seat offsets from its protected center. The old level PlayerStart is not the five-player formation.
 
 Each camp has a position, facing, leash, respawn time and relic. Members define a stable index, role, unit type, local position, local yaw, home rule, model and motion binding. The camp rotates its formation without scaling it. Spawn position is also home. Keep clearance for the large leader and smaller flankers.
+
+### Check camp returns
+
+After moving or turning a camp, compare the actual actors at spawn and again after a pull beyond the leash. Wait for the pack to settle. A creature can reach its spot and still face the wrong way.
+
+Keep both samples outside this public checkout. Use the structure in `camp-homes.json`. Set `phase` to `spawn` or `return` and record all twelve measured world poses under `poses`, keyed by camp and slot such as `moss.left`. Read the actor transform before any visual mesh offsets. Use XYZ in centimeters and yaw in degrees from −360 to 360. Save as UTF-8 JSON. The checker rejects the generated reference as a measurement.
+
+```sh
+python -I -B preview.py --check-homes ../observed-spawn.json
+python -I -B preview.py --check-homes ../observed-return.json
+```
+
+The check reports slots more than 1 cm or 1 degree from the current map, using the shortest turn across ±180°. These tolerances are for reviewing settled poses. Record the tested build and map commit separately. Check the pull, return path and health recovery in play.
 
 ## Environment
 

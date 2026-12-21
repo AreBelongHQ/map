@@ -1,8 +1,10 @@
 """Render the authored XY positions without Unreal, network access or dependencies.
 
     python -I -B map/preview.py path/to/empty/output
+    python -I -B map/preview.py --check-homes path/to/observed.json
 
 Open ashlar.svg, crossing.svg, sides.svg and camps.svg in a browser. Hover markers for IDs and cm.
+Use camp-homes.json as the reference for an observed spawn or return.
 The overview uses world scale. Camp details enlarge that same XY
 projection. The plate does not infer terrain, navigation, sight or lane paths.
 """
@@ -30,6 +32,43 @@ def world(origin, yaw, offset, scale=(1, 1, 1)):
     c, s = math.cos(angle), math.sin(angle)
     x, y, z = (v * factor for v, factor in zip(offset, scale))
     return origin[0] + c*x - s*y, origin[1] + s*x + c*y, origin[2] + z
+
+
+def camp_home(camp, member):
+    pos = world(camp["positionCm"], camp["yawDeg"], member["positionCm"], camp["scale"])
+    return pos, math.remainder(camp["yawDeg"] + member["yawDeg"], 360)
+
+
+def camp_homes(doc):
+    poses = {}
+    for camp in doc["camps"]:
+        for member in camp["members"]:
+            key = f"{camp['id']}.{member['slotId']}"
+            pos, facing = camp_home(camp, member)
+            poses[key] = {"positionCm": list(pos), "yawDeg": facing}
+    return {"phase": "reference", "poses": poses}
+
+
+def check_homes(reference, sample, api):
+    """Compare all slots by ID. A reference alone cannot pass as a measurement."""
+    expected = reference["poses"]
+    check = api["check"]
+    check(type(sample) is dict and sample.keys() == {"phase", "poses"}
+          and sample["phase"] in ("spawn", "return"), "Expected a spawn or return sample.")
+    observed = sample["poses"]
+    check(type(observed) is dict and observed.keys() == expected.keys(),
+          "Expected exactly one observation for every camp slot.")
+    failures = []
+    for key, home in expected.items():
+        pose = observed[key]
+        check(type(pose) is dict and pose.keys() == {"positionCm", "yawDeg"}, key + " invalid pose")
+        api["vector"](pose["positionCm"], -50000, 50000, key + ".positionCm")
+        api["number"](pose["yawDeg"], -360, 360, key + ".yawDeg")
+        distance = math.dist(pose["positionCm"], home["positionCm"])
+        turn = abs(math.remainder(pose["yawDeg"] - home["yawDeg"], 360))
+        if distance > 1 or turn > 1:
+            failures.append(f"{key}  {distance:.3f} cm off home, {turn:.3f} deg off heading")
+    check(not failures, "\n".join(failures))
 
 
 def text(x, y, value, size=16, color=PAPER, weight=500, anchor="start", spacing=0):
@@ -440,9 +479,8 @@ def clearings(doc, actors):
                 text(left, cy+13, "SLOT", 13, MUTED, 700, spacing=1.5),
                 text(left+78, cy+13, "UNIT", 13, MUTED, 700, spacing=1.5)]
         for m in sorted(camp["members"], key=lambda row: row["index"]):
-            pos = world(origin, yaw, m["positionCm"], camp["scale"])
+            pos, facing = camp_home(camp, m)
             angle = m["yawDeg"]
-            facing = math.remainder(yaw + angle, 360)
             fx, fy, _ = [v*s for v, s in zip(m["positionCm"], camp["scale"])]
             radius = (115 if m["index"] == 0 else 86) * zoom
             color = GOLD if m["index"] == 0 else CAMP
@@ -465,13 +503,29 @@ def clearings(doc, actors):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="New or empty directory outside the map repository")
-    dest = parser.parse_args().output.resolve()
-    if dest.is_relative_to(ROOT) or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
-        parser.error("Choose a new or empty directory outside the map repository.")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("output", nargs="?", type=Path, help="New or empty directory outside the map repository")
+    mode.add_argument("--check-homes", type=Path, metavar="FILE", help="Check observed world poses without writing files")
+    args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
     api["validate"](ROOT)
     doc = json.loads((ROOT / "ashlar/map.json").read_bytes())
+    homes = camp_homes(doc)
+    if args.check_homes:
+        try:
+            path = args.check_homes.resolve()
+            if path.is_relative_to(ROOT):
+                parser.error("Keep captured poses outside the map repository.")
+            sample = api["load"](path)
+            check_homes(homes, sample, api)
+        except (OSError, RecursionError, ValueError) as error:
+            parser.error(str(error))
+        print(f"All {len(homes['poses'])} {sample['phase']} poses are within 1 cm and 1 degree of home.")
+        return
+
+    dest = args.output.resolve()
+    if dest.is_relative_to(ROOT) or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
+        parser.error("Choose a new or empty directory outside the map repository.")
     actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
     images = {"ashlar": render(doc), "crossing": crossing(doc, actors),
               "sides": sides(doc, actors), "camps": clearings(doc, actors)}
@@ -481,6 +535,11 @@ def main():
         with path.open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(image)
         print(path)
+    path = dest / "camp-homes.json"
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        json.dump(homes, stream, indent=2, sort_keys=True, allow_nan=False)
+        stream.write("\n")
+    print(path)
 
 
 if __name__ == "__main__":
