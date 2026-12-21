@@ -3,6 +3,7 @@
     python -I -B map/preview.py path/to/empty/output
     python -I -B map/preview.py --check-homes path/to/observed.json
     python -I -B map/preview.py --check-camp-pairs
+    python -I -B map/preview.py --shop-at 13850 -15800 90
     python -I -B map/preview.py --inspect-tree tree.001
     python -I -B map/preview.py --trees-near -8400 -1700
     python -I -B map/preview.py --inspect-canopy Actor_30.HierarchicalInstancedStaticMesh.i00122
@@ -184,6 +185,11 @@ HEADER = """<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1170" v
  <pattern id="grid" x="560" y="610" width="24" height="24" patternUnits="userSpaceOnUse">
   <circle cx="1" cy="1" r=".9" fill="#38505c"/>
  </pattern>
+ <g id="tidepost" stroke="#12252c" stroke-width="1.2" fill="currentColor">
+  <path d="M-8 0H8V9H-8Z M-5 2V6H5V2Z" fill-rule="evenodd"/>
+  <path d="M-7 -8H7L11 -1Q9 4 5 1Q0 5 -5 1Q-9 4 -11 -1Z"/>
+  <path d="M-3 -8L-5 1 M3 -8L5 1" fill="none"/>
+ </g>
 """ + SYMBOLS + """</defs>
 <rect width="1540" height="1170" fill="#0a151e"/>
 <rect x="56" y="106" width="1008" height="1008" rx="14" fill="url(#sea)" stroke="#445e6e"/>
@@ -218,7 +224,8 @@ def draw_objects(out, doc):
         if obj["script"] == "tree.break":
             out.append(place("tree", p, LEAF, key, max(.7, min(1.4, tf["scale"][0]))))
     for key, prop in sorted(doc["environment"].get("props", {}).items()):
-        out.append(place("prop", prop["transform"]["positionCm"], PAPER, key))
+        if not key.startswith("shop."):
+            out.append(place("prop", prop["transform"]["positionCm"], PAPER, key))
     for key, gate in sorted(doc["gates"].items()):
         color = TEAM[gate["team"]]
         positions = [objects[key + "." + k]["transform"]["positionCm"] for k in ("melee", "ranged")]
@@ -305,11 +312,44 @@ def legend(out, doc):
             text(1096, 1104, "Terrain and paths are omitted.", 16, MUTED)]
 
 
-def render(doc):
+def shop_at(doc, shops, position):
+    """Planar distance and vertical tolerance for a direct, in-person quote."""
+    if not all(math.isfinite(v) for v in position):
+        raise ValueError("Use finite world coordinates in cm.")
+    props = doc["environment"]["props"]
+    for key, row in shops.items():
+        center = props[row["anchor"]]["transform"]["positionCm"]
+        if (math.dist(position[:2], center[:2]) <= row["radiusCm"]
+                and abs(position[2] - center[2]) <= row["maxHeightCm"]):
+            return {"shop": key, "prices": row["prices"]}
+    return {"shop": None, "prices": {}}
+
+
+def draw_shops(out, doc, shops):
+    for key, row in shops.items():
+        p = doc["environment"]["props"][row["anchor"]]["transform"]["positionCm"]
+        x, y = project(p)
+        r = row["radiusCm"] * SCALE
+        prices = row["prices"]
+        desc = (f"{key} • {row['radiusCm']} cm XY • ±{row['maxHeightCm']} cm Z"
+                f" • Tonic {prices['EmberleafTonic']} • Lantern {prices['TrailLantern']}")
+        out += [f'<g tabindex="0" class="market" aria-label="{escape(desc)}">',
+                f'<title>{escape(desc)}</title>',
+                f'<circle cx="{x}" cy="{y}" r="{r}" stroke="{GOLD}" fill="#213134" stroke-dasharray="3 2"/>',
+                place("tidepost", p, GOLD, row["anchor"]), '</g>']
+    out += [line(1096, 1117, 1490, 1117), mark("tidepost", (1109, 1140), GOLD),
+            text(1131, 1145, "Tideposts", 16, GOLD, 700)]
+    row = shops["shop.nw"]
+    out.append(text(1490, 1145, f"Tonic {row['prices']['EmberleafTonic']}   •   Lantern {row['prices']['TrailLantern']}"
+                    f"   •   {row['radiusCm']/100:g} m", 15, MUTED, 500, "end"))
+
+
+def render(doc, shops):
     out = [HEADER, "<title>AreBelong • " + escape(doc["mapId"].title()) + " placement study</title>"]
     board(out, doc)
     draw_objects(out, doc)
     legend(out, doc)
+    draw_shops(out, doc, shops)
     return "\n".join([*out, "</svg>", ""])
 
 
@@ -495,7 +535,7 @@ def crossing(doc, actors):
     return "\n".join([*out, *field, "</svg>", ""])
 
 
-def sides(doc, actors):
+def sides(doc, actors, shops):
     """Show both v47 side decks at the same scale, with north fixed to +X."""
     zoom = .128
     out = ['<title>Ember Coast • Side crossing placements</title>',
@@ -523,7 +563,7 @@ def sides(doc, actors):
         "prop": '<path d="M-5 0H5 M0 -5V5" stroke="currentColor" stroke-width="2.5"/>',
     }
     rows = 0
-    for cx, suffix, name in ((396, 18, "Northwest"), (1144, 17, "Southeast")):
+    for cx, suffix, name, key in ((396, 18, "Northwest", "shop.nw"), (1144, 17, "Southeast", "shop.se")):
         deck = actors[f"StaticMeshActor_{suffix}"]["components"][0]
         origin, yaw = deck["positionCm"], deck["rotationDeg"][1]
 
@@ -544,6 +584,15 @@ def sides(doc, actors):
         out += [f'<polygon points="{path}" fill="#645e54" stroke="{GOLD}" stroke-width="2">'
                 f'<title>StaticMeshActor_{suffix} • Deck collider</title></polygon>',
                 text(cx, 485, f"{hx/50:g} × {hy/50:g} m", 17, PAPER, 650, "middle")]
+        shop = shops[key]
+        beacon = doc["environment"]["props"][shop["anchor"]]["transform"]["positionCm"]
+        u, v = xy(beacon)
+        dx, dy, _ = world((0, 0, 0), -yaw, [a-b for a, b in zip(beacon, origin)])
+        gap = math.hypot(max(0, abs(dx)-hx), max(0, abs(dy)-hy)) - shop["radiusCm"]
+        out += [f'<circle class="reach" cx="{u:.2f}" cy="{v:.2f}" r="{shop["radiusCm"]*zoom:.2f}" '
+                f'fill="none" stroke="{LEAF}" stroke-width="2" stroke-dasharray="6 4">'
+                f'<title>{key} • {gap:+.1f} cm to deck edge</title></circle>',
+                text(cx-336, 773, f"Tidepost to deck edge   {gap/100:+.2f} m", 15, LEAF, 650)]
         out += [text(cx-356, 948, name.upper() + "    /    PROP", 14, GOLD, 700, spacing=1),
                 text(cx-74, 948, "MESH", 14, MUTED, 600),
                 text(cx+137, 948, "YAW", 14, MUTED, 600, "end"),
@@ -579,6 +628,8 @@ def sides(doc, actors):
     for x, key, label in ((46, "prop", "Editable prop"), (258, "reed", "Captured reed"), (480, "shelf", "Silver shelf")):
         out += [f'<g transform="translate({x} 845)">{glyphs[key]}</g>', text(x+16, 851, label)]
     out += [line(690, 845, 740, 845, GOLD, 2), text(756, 851, "Deck collider"),
+            f'<path d="M950 845h48" stroke="{LEAF}" stroke-width="2" stroke-dasharray="6 4"/>',
+            text(1010, 851, "Tidepost reach"),
             line(1390, 845, 1390+500*zoom, 845, PAPER, 3), text(1465, 851, "5 m"),
             text(40, 899, "X points up and Y points right. Hover a marker or focus a prop row to locate the pivot. "
                  "Scale affects the artwork. Check clearance in play.", 16, MUTED)]
@@ -1437,11 +1488,17 @@ def main():
     mode.add_argument("--trees-near", nargs=2, type=float, metavar=("X", "Y"),
                       help="Find nearby breakable and decorative tree pivots in world XY cm")
     mode.add_argument("--inspect-package", metavar="KEY", help="Print direct map and scene references as JSON")
+    mode.add_argument("--shop-at", nargs=3, type=float, metavar=("X", "Y", "Z"),
+                      help="Check Tidepost offers at a world position in cm")
     args = parser.parse_args()
     api = runpy.run_path(str(ROOT / "validate.py"))
     try:
         api["validate"](ROOT)
         doc = json.loads((ROOT / "ashlar/map.json").read_bytes())
+        shops = api["load"](ROOT / "ashlar/shops.json")["shops"]
+        if args.shop_at is not None:
+            print(json.dumps(shop_at(doc, shops, args.shop_at), indent=2))
+            return
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, OSError, RecursionError) as error:
         parser.error(f"Map validation failed. {error}")
     if args.check_camp_pairs:
@@ -1487,8 +1544,8 @@ def main():
     dest = args.output.resolve()
     if dest.is_relative_to(ROOT) or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
         parser.error("Choose a new or empty directory outside the map repository.")
-    images = {"ashlar": render(doc), "crossing": crossing(doc, actors),
-              "sides": sides(doc, actors), "camps": clearings(doc, actors), "bases": bases(doc, api),
+    images = {"ashlar": render(doc, shops), "crossing": crossing(doc, actors),
+              "sides": sides(doc, actors, shops), "camps": clearings(doc, actors), "bases": bases(doc, api),
               "towers": towers(doc), "guardian": guardian(doc, actors)}
     dest.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():

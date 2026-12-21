@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "mapId": "ashlar",
+  "revision": 22,
+  "shops": {
+    "shop.nw": {
+      "anchor": "shop.nw.beacon",
+      "script": "shop.tidepost",
+      "team": "neutral",
+      "radiusCm": 650,
+      "maxHeightCm": 250,
+      "prices": {
+        "EmberleafTonic": 60,
+        "TrailLantern": 80
+      }
+    },
+    "shop.se": {
+      "anchor": "shop.se.beacon",
+      "script": "shop.tidepost",
+      "team": "neutral",
+      "radiusCm": 650,
+      "maxHeightCm": 250,
+      "prices": {
+        "EmberleafTonic": 60,
+        "TrailLantern": 80
+      }
+    }
+  }
+}

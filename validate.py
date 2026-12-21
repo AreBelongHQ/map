@@ -412,8 +412,43 @@ def environment(name, env, assets, gates):
         seen.add(tuple(pos))
 
 
+def tideposts(doc, data):
+    """Resolve both neutral counters against the same revision as the visible beacons."""
+    fields(data, "schemaVersion mapId revision shops", "side shops")
+    check(type(data["schemaVersion"]) is int and data["schemaVersion"] == 1
+          and data["mapId"] == doc["mapId"] and type(data["revision"]) is int
+          and data["revision"] == doc["revision"], "side shop version mismatch")
+    shops = data["shops"]
+    fields(shops, "shop.nw shop.se", "side shops")
+    props = doc["environment"]["props"]
+    for key, sign in (("shop.nw", 1), ("shop.se", -1)):
+        row = shops[key]
+        fields(row, "anchor script team radiusCm maxHeightCm prices", key)
+        check(row["script"] == "shop.tidepost" and row["team"] == "neutral", key + " behavior")
+        anchor = row["anchor"]
+        check(anchor == key + ".beacon" and anchor in props, key + " missing beacon")
+        check(props[anchor]["asset"].endswith(".SM_AzureTideLantern"), key + " beacon mesh")
+        x, y, z = props[anchor]["transform"]["positionCm"]
+        check(12000 <= sign*x <= 16000 and -17500 <= sign*y <= -15000, key + " outside lane bend")
+        check(type(row["radiusCm"]) is int and 0 < row["radiusCm"] <= 800
+              and type(row["maxHeightCm"]) is int and 0 < row["maxHeightCm"] <= 300, key + " reach")
+        fields(row["prices"], "EmberleafTonic TrailLantern", key + " stock")
+        for item, ordinary in (("EmberleafTonic", 75), ("TrailLantern", 100)):
+            price = row["prices"][item]
+            # Keep the local price above ordinary resale value.
+            check(type(price) is int and ordinary // 2 < price < ordinary, key + " price for " + item)
+    a, b = (props[shops[k]["anchor"]]["transform"] for k in ("shop.nw", "shop.se"))
+    x, y, z = a["positionCm"]
+    check(b["positionCm"] == [-x, -y, z] and a["scale"] == b["scale"]
+          and a["rotationDeg"][::2] == b["rotationDeg"][::2]
+          and math.remainder(a["rotationDeg"][1] - b["rotationDeg"][1], 360) in (-180, 180),
+          "side shop beacons must mirror across mid")
+    for field in ("radiusCm", "maxHeightCm", "prices"):
+        check(shops["shop.nw"][field] == shops["shop.se"][field], "side shops differ in " + field)
+
+
 def validate(root: Path):
-    """Inspect the three fixed JSON files. Never follow links or run map scripts."""
+    """Inspect the fixed JSON inputs. Never follow links or run map scripts."""
     root = Path(root).resolve(strict=True)
     check({p.relative_to(root).as_posix() for p in root.glob("*/map.json")} == {"ashlar/map.json"},
           "Ashlar must be the only arena")
@@ -430,6 +465,7 @@ def validate(root: Path):
             structures(name, doc, actors, assets)
             camps(name, doc["camps"], actors, assets)
             environment(name, doc["environment"], assets, doc["gates"])
+            tideposts(doc, load(root / name / "shops.json"))
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, OSError) as error:
             raise ValueError(f"{name}: {error}") from error
 

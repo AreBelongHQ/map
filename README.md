@@ -95,6 +95,21 @@ The report lists the captured local transform, world pivot and two nearest break
 
 Use the full ID when discussing a change. The slot belongs to the read-only scene capture. At startup the game can hide individual trees to clear buildings. Check the actual crown, sight lines and movement in play before recommending a replacement.
 
+### Visit the two Tideposts
+
+Follow either outside lane to its bend. The gold stall symbol in `ashlar.svg` marks a neutral side shop. Both teams can approach either counter. The dashed circle shows where local offers apply. The beacon has no collision and grants no vision or protection.
+
+| Item | Tidepost gold | Regular gold |
+| --- | ---: | ---: |
+| Emberleaf Tonic | 60 | 75 |
+| Trail Lantern | 80 | 100 |
+
+Test a position in world centimeters with `python -I -B preview.py --shop-at 13850 -15800 90`. Change the signs of X and Y for the opposite approach. A point must be within 650 cm horizontally and 250 cm vertically of the beacon. Both limits include the boundary. The command reports local offers only. It never spends gold or changes an inventory.
+
+Edit `ashlar/shops.json` alongside `ashlar/map.json`. Keep their revision numbers equal. Each counter uses the position of its named beacon under `environment.props`. Turn the opposite placement 180 degrees around mid and keep prices and reach identical. Leave prices above resale and below ordinary cost. Confirm actual walking routes, ward limits and enemy vision in play.
+
+The current game importer reads the scenery. Local checkout requires a matched game revision that consumes the additional shop file and enforces range, life state, inventory and gold on the server. Regular purchases and courier orders retain their normal prices.
+
 ### Inspect trees and lamps around a camp
 
 In `camps.svg`, the inset below each formation shows pivots within 28 m of camp center. All four insets share a scale and face up relative to each camp. Blue numbers identify decorative trees. Green triangles mark breakable trees. Orange diamonds mark lamp bowls in both views.
