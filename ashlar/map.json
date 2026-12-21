@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 14,
+  "revision": 15,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1875,32 +1875,32 @@
       "inlet.azure.se.root": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_ShieldFern.SM_ShieldFern",
         "transform": {
-          "positionCm": [-1230, 3041, -171],
-          "rotationDeg": [0, -177, 0],
+          "positionCm": [-1216, 2970, -178],
+          "rotationDeg": [0, -65, 0],
           "scale": [1.26, 1.08, 0.47]
         }
       },
       "inlet.ember.nw.root": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_ShieldFern.SM_ShieldFern",
         "transform": {
-          "positionCm": [1230, -3041, -171],
-          "rotationDeg": [0, 3, 0],
+          "positionCm": [1216, -2970, -178],
+          "rotationDeg": [0, 115, 0],
           "scale": [1.26, 1.08, 0.47]
         }
       },
       "inlet.azure.se.root.fringe": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
         "transform": {
-          "positionCm": [-919, 2913, -155],
-          "rotationDeg": [0, 62, 0],
+          "positionCm": [-601, 2666, -153],
+          "rotationDeg": [0, -6, 0],
           "scale": [0.91, 1.03, 0.67]
         }
       },
       "inlet.ember.nw.root.fringe": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
         "transform": {
-          "positionCm": [919, -2913, -155],
-          "rotationDeg": [0, -118, 0],
+          "positionCm": [601, -2666, -153],
+          "rotationDeg": [0, 174, 0],
           "scale": [0.91, 1.03, 0.67]
         }
       },
