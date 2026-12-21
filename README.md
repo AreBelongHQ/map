@@ -91,6 +91,22 @@ Use `python -I -B preview.py --trees-near -8400 -1700` to start from a world XY 
 
 The report lists the two nearest breakable tree records and the two nearest decorative canopy pivots. Distances ignore height. Signed offsets give the pivot position minus the query position on each world axis, in cm. Use an ID with `--inspect-tree` or `--inspect-canopy` for details. Verify actual crown coverage, movement and targetability in play.
 
+### Check a route before and after cutting a tree
+
+From the Moss camp, compare a straight line into the firs with its half-turn at Shale. Supply world XY endpoints in cm. Repeat `--felled` to exclude several trees. Each check starts from the saved map and leaves it unchanged.
+
+```console
+python -I -B preview.py --tree-pass -8400 -1700 -7900 -3500
+python -I -B preview.py --tree-pass -8400 -1700 -7900 -3500 --felled tree.012
+python -I -B preview.py --tree-pass 8400 1700 7900 3500 --body-radius 34
+```
+
+The first route flags `tree.012` and the mirrored route flags `tree.013`. The second skips the cut tree. Read `checks` in travel order. Each `fromCm` and `toCm` is a distance along the line where a possible contact starts or ends. `closestCm` measures the shortest distance from the line segment to the tree pivot. `marginCm` subtracts the combined tree and body radius. Zero counts as contact with the bound.
+
+The v47 check uses the full height of the standing collision hull. Its furthest horizontal vertex rounds up to 405 cm for a fir and 471 cm for a hornbeam at unit scale. Multiply by the captured uniform scale and add the moving body's radius, 34 cm by default. Pass `--body-radius 0` for a point. In the 28 m surveys in `camps.svg`, hover or focus a green triangle to see the corresponding conservative radius for a hero.
+
+These circles can flag space that is clear beside a tapered trunk. Decorative trees and click ranges do not enter the calculation. An empty list only clears the tested trees. Check the slope, other blockers, navigation, visibility and the actual cut in play. Recheck the bounds if the collision assets change.
+
 ### Inspect a breakable tree
 
 Run `python -I -B preview.py --inspect-tree tree.001` to inspect a tree by ID or actor name (`ArenaTree_1`) without writing files. The report pairs exact opposite XY positions and lists unpaired records. The report identifies the captured crown art separately from the collision proxy. Compare distances to nearby breakable trees, captured noncolliding tree instances, editable props, camp anchors and slot homes. The nearest slot home may belong to a different camp from the nearest anchor. Measurements use horizontal distances and world XYZ in cm. Check which trees are visible and selectable in play, then test routes before and after felling.

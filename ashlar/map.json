@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 27,
+  "revision": 28,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -2019,17 +2019,17 @@
       "grove.moss.far.root": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
         "transform": {
-          "positionCm": [-8015, -2533, 126],
-          "rotationDeg": [0, -138, 0],
-          "scale": [0.81, 0.75, 0.343]
+          "positionCm": [-8253, -2770, 127],
+          "rotationDeg": [0, -110, 0],
+          "scale": [0.895, 0.8, 0.253]
         }
       },
       "grove.moss.far.tip": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_ShieldFern.SM_ShieldFern",
         "transform": {
-          "positionCm": [-7889, -2483, 126],
-          "rotationDeg": [0, -51, 0],
-          "scale": [0.38, 0.31, 0.207]
+          "positionCm": [-8105, -2716, 127],
+          "rotationDeg": [0, -71, 0],
+          "scale": [0.457, 0.38, 0.182]
         }
       },
       "grove.cinder.near.root": {
@@ -2083,17 +2083,17 @@
       "grove.shale.far.root": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_ShieldFern.SM_ShieldFern",
         "transform": {
-          "positionCm": [8015, 2533, 126],
-          "rotationDeg": [0, 42, 0],
-          "scale": [0.55, 0.48, 0.293]
+          "positionCm": [8253, 2770, 127],
+          "rotationDeg": [0, 70, 0],
+          "scale": [0.655, 0.576, 0.177]
         }
       },
       "grove.shale.far.tip": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_IvoryMeadow.SM_IvoryMeadow",
         "transform": {
-          "positionCm": [7889, 2483, 126],
-          "rotationDeg": [0, 129, 0],
-          "scale": [0.789, 0.676, 0.235]
+          "positionCm": [8105, 2716, 127],
+          "rotationDeg": [0, 109, 0],
+          "scale": [1.09, 0.935, 0.198]
         }
       },
       "grove.heather.near.root": {

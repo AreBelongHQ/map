@@ -9,6 +9,7 @@
     python -I -B map/preview.py --lane-coverage
     python -I -B map/preview.py --inspect-tree tree.001
     python -I -B map/preview.py --trees-near -8400 -1700
+    python -I -B map/preview.py --tree-pass -8400 -1700 -7900 -3500
     python -I -B map/preview.py --inspect-canopy Actor_30.HierarchicalInstancedStaticMesh.i00122
     python -I -B map/preview.py --inspect-package AreBelongMOBA/MossOutcropV38
 
@@ -28,6 +29,7 @@ import runpy
 
 ROOT = Path(__file__).resolve().parent
 TRAVEL_SPEED = 650  # cm/s for both lane comparisons and straight passes
+HERO_RADIUS_CM = 34  # Default capsule radius for route screening
 TOWER_RANGE_CM = 1400  # v47 center-to-center XY test, independent of shell scale
 SCALE = .024
 TEAM = {"ember": "#ff9063", "azure": "#6ed5ff"}
@@ -936,7 +938,7 @@ def captured_lamps(actors):
     return lamps
 
 
-def clearing_inset(camp, rows, fixed, glyph, x, y, height, lamps, formation):
+def clearing_inset(camp, rows, fixed, glyph, x, y, height, lamps, formation, bounds):
     """Keep the formation crop intact and add an aligned survey of its surroundings."""
     scale = 114 / CAMP_SURVEY_CM
     cx, cy = x + 124, y + (height - 34) // 2
@@ -957,8 +959,18 @@ def clearing_inset(camp, rows, fixed, glyph, x, y, height, lamps, formation):
     for key, pos, kind in fixed:
         if kind == "tree" and math.dist(pos[:2], camp["positionCm"][:2]) <= CAMP_SURVEY_CM:
             u, v = point(pos)
-            out.append(f'<g transform="translate({u} {v})"><title>Breakable tree • {escape(key)}</title>'
-                       f'{glyph[kind]}</g>')
+            radius = bounds[key] + HERO_RADIUS_CM
+            info = (f"{key} • World XY {pos[0]:.1f}, {pos[1]:.1f} cm • "
+                    f"Check a {HERO_RADIUS_CM} cm body within {radius:.1f} cm • --inspect-tree {key}")
+            out += [f'<g class="timber" tabindex="0" aria-label="{escape(info)}">',
+                    f'<title>{escape(info)}</title>',
+                    f'<circle cx="{u}" cy="{v}" r="8" fill="transparent"/>',
+                    f'<g transform="translate({u} {v})">{glyph[kind]}</g>',
+                    '<g class="guide" pointer-events="none">',
+                    f'<circle cx="{u}" cy="{v}" r="{radius*scale:.3f}" fill="{GOLD}" fill-opacity=".13" '
+                    f'stroke="{GOLD}" stroke-width="1.6" stroke-dasharray="3 2"/>',
+                    text(cx, cy+164, f"{key}   /   Check {radius/100:.2f} m", 13, GOLD, 650, "middle"),
+                    '</g></g>']
     for m in camp["members"]:
         u, v = point(camp_home(camp, m)[0])
         out.append(f'<circle cx="{u}" cy="{v}" r="3" fill="{GOLD if m["index"] == 0 else CAMP}"/>')
@@ -1036,13 +1048,15 @@ def clearings(doc, actors):
            text(1500, 50, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
            text(1500, 86, "All camps face up. Hover for world coordinates in cm.", 17, PAPER, 500, "end")]
     fixed = []
+    bounds = {}
     for key, actor in sorted(actors.items()):
         for c in actor["components"]:
             mesh = c.get("mesh", "").split(".")[-1]
             if mesh.startswith(("SM_DenRoot_", "SM_DenSlate_", "SM_CinderKiln")):
                 fixed.append((key + " • " + mesh, c["positionCm"], "stone"))
     for key, obj in sorted(doc["objects"].items()):
-        if obj["script"] == "tree.break":
+        if obj["script"] == "tree.break" and obj["actor"] in actors:
+            bounds[key] = tree_bound(key, obj, actors)
             fixed.append((key, obj["transform"]["positionCm"], "tree"))
     for key, obj in sorted(doc["environment"]["props"].items()):
         fixed.append((key, obj["transform"]["positionCm"], "prop"))
@@ -1095,14 +1109,14 @@ def clearings(doc, actors):
         out += [line(left, cy+165, left+500*zoom, cy+165, PAPER, 3),
                 text(left+500*zoom+12, cy+171, "5 m", 16, MUTED)]
         out += clearing_inset(camp, surveys[index], fixed, glyph, cx-228, cy+220, extra,
-                              lamp_rows[index], (cx, cy, zoom))
+                              lamp_rows[index], (cx, cy, zoom), bounds)
     out.append(f'<g transform="translate(0 {2*extra})">')
     for x, key, label in ((46, "prop", "Editable prop"), (240, "tree", "Breakable tree"),
                           (440, "stone", "Root, slate or kiln")):
         out += [f'<g transform="translate({x} 1092)">{glyph[key]}</g>', text(x+16, 1098, label)]
     out += [f'<g transform="translate(666 1092)" color="#ffa879">{glyph["lamp"]}</g>',
             text(682, 1098, "Lamp bowl"),
-            text(844, 1098, "Hover or focus a pivot or row. Use blue IDs with --inspect-canopy.", 16, "#84ddf7"),
+            text(844, 1098, "Focus a green triangle for a conservative hero clearance check.", 16, "#84ddf7"),
             text(40, 1143, "Circles show resting selection radii. Arrows show each creature’s facing relative to camp. The dashed circle marks leash distance.", 17),
             text(40, 1178, "Distances run from each captured pivot to the nearest resting slot in that camp. Check visibility, clearance and return paths in play.", 16, MUTED), "</g>"]
     return "\n".join([*out, "</svg>", ""])
@@ -1750,6 +1764,59 @@ def nearby_trees(doc, actors, xy):
     return "\n".join(lines)
 
 
+def tree_bound(key, obj, actors):
+    # Rounded out from the largest horizontal vertex distance of each v47
+    # collision hull at unit scale. The visible canopy and click disk differ.
+    limits = {"Pine_Trellis": 405, "Oak_Tripo": 471}
+    parts = actors[obj["actor"]]["components"]
+    blockers = [p for p in parts if p["collision"] != "NO_COLLISION"]
+    tf = obj["transform"]
+    scale, sy, sz = tf["scale"]
+    pitch, _, roll = tf["rotationDeg"]
+    if (len(blockers) != 1 or blockers[0]["name"] != "Crown"
+            or blockers[0]["collision"] != "QUERY_AND_PHYSICS"
+            or not (scale == sy == sz and scale > 0) or pitch or roll):
+        raise ValueError(f"{key} needs a new tree collision measurement.")
+    part = blockers[0]
+    mesh = part["mesh"].split(".")[-1]
+    if mesh not in limits or any(part.get(k, tf[k]) != tf[k] for k in tf):
+        raise ValueError(f"{key} has an unsupported tree proxy or transform.")
+    return limits[mesh] * scale
+
+
+def tree_pass(doc, actors, start, end, radius=HERO_RADIUS_CM, felled=()):
+    """Flag possible contacts with standing trees along a straight XY sweep."""
+    if len(start) != 2 or len(end) != 2 or not math.isfinite(math.dist(start, end)):
+        raise ValueError("Use two finite world XY points in cm.")
+    if not math.isfinite(radius) or radius < 0:
+        raise ValueError("Use a finite nonnegative body radius in cm.")
+    length = math.dist(start, end)
+    trees = {k: obj for k, obj in doc["objects"].items() if obj["script"] == "tree.break"}
+    removed = set(felled)
+    if removed - trees.keys():
+        raise ValueError("Unknown breakable tree ID. Use an ID such as tree.012.")
+
+    checks = []
+    for key in sorted(trees.keys() - removed):
+        obj = trees[key]
+        bound = tree_bound(key, obj, actors) + radius
+        center = obj["transform"]["positionCm"][:2]
+        spans = coverage_intervals((start, end), center, bound)
+        if spans:
+            lo, hi = spans[0]
+            if length:
+                unit = [(b-a)/length for a, b in zip(start, end)]
+                along = sum((c-a)*d for a, c, d in zip(start, center, unit))
+                foot = [a + min(length, max(0, along))*d for a, d in zip(start, unit)]
+            else:
+                foot = start
+            closest = math.dist(foot, center)
+            checks.append(dict(tree=key, fromCm=lo, toCm=hi, closestCm=closest, marginCm=closest-bound))
+    checks.sort(key=lambda row: (row["fromCm"], row["toCm"], row["tree"]))
+    return {"distanceCm": length, "bodyRadiusCm": radius, "felled": sorted(removed), "checks": checks,
+            "scope": "Conservative tree bounds only. Test actual collisions and paths in play."}
+
+
 def tree_report(doc, actors, homes, query):
     """Compare authored tree approaches, matching opposite pivots in XY only."""
     trees = {k: v for k, v in doc["objects"].items() if v["script"] == "tree.break"}
@@ -1851,6 +1918,10 @@ def main():
     mode.add_argument("--inspect-canopy", metavar="ID", help="Inspect a captured tree instance by full scene ID")
     mode.add_argument("--trees-near", nargs=2, type=float, metavar=("X", "Y"),
                       help="Find nearby breakable and decorative tree pivots in world XY cm")
+    mode.add_argument("--tree-pass", nargs=4, type=float, metavar=("X0", "Y0", "X1", "Y1"),
+                      help="Check a straight XY route against standing tree bounds in cm")
+    parser.add_argument("--body-radius", type=float, metavar="CM", help="Tree pass body radius (default 34 cm)")
+    parser.add_argument("--felled", action="append", metavar="ID", help="Exclude a cut tree from --tree-pass (repeatable)")
     mode.add_argument("--inspect-package", metavar="KEY", help="Print direct map and scene references as JSON")
     mode.add_argument("--shop-at", nargs=3, type=float, metavar=("X", "Y", "Z"),
                       help="Check Tidepost offers at a world position in cm")
@@ -1859,6 +1930,8 @@ def main():
     mode.add_argument("--shop-access", action="store_true", help="Compare Tidepost approaches as JSON")
     mode.add_argument("--lane-coverage", action="store_true", help="Measure tower range along the three lane routes")
     args = parser.parse_args()
+    if args.tree_pass is None and (args.body_radius is not None or args.felled):
+        parser.error("--body-radius and --felled require --tree-pass.")
     api = runpy.run_path(str(ROOT / "validate.py"))
     try:
         api["validate"](ROOT)
@@ -1899,6 +1972,14 @@ def main():
         return
 
     actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
+    if args.tree_pass is not None:
+        try:
+            size = HERO_RADIUS_CM if args.body_radius is None else args.body_radius
+            report = tree_pass(doc, actors, args.tree_pass[:2], args.tree_pass[2:], size, args.felled or ())
+            print(json.dumps(report, indent=2, allow_nan=False))
+        except (ValueError, OverflowError) as error:
+            parser.error(str(error))
+        return
     if args.inspect_package is not None:
         try:
             catalog = api["load"](ROOT / "assets.json")
