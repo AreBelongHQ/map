@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 29,
+  "revision": 30,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1696,66 +1696,66 @@
     },
     "riverBeds": {
       "shelf.00": {
-        "alongCm": 916.0,
-        "acrossCm": 1026.0,
-        "radiusCm": 31.0,
-        "heightCm": 5.0,
+        "alongCm": 961.0,
+        "acrossCm": 1052.0,
+        "radiusCm": 19.0,
+        "heightCm": 3.0,
         "leafCm": 0.0
       },
       "shelf.01": {
         "alongCm": 993.0,
         "acrossCm": 1059.0,
-        "radiusCm": 48.0,
-        "heightCm": 11.0,
-        "leafCm": 128.0
+        "radiusCm": 36.0,
+        "heightCm": 9.0,
+        "leafCm": 115.0
       },
       "shelf.02": {
         "alongCm": 1103.0,
         "acrossCm": 1153.0,
-        "radiusCm": 37.0,
-        "heightCm": 13.0,
-        "leafCm": 121.0
+        "radiusCm": 30.0,
+        "heightCm": 9.0,
+        "leafCm": 109.0
       },
       "shelf.03": {
-        "alongCm": 1148.0,
-        "acrossCm": 1192.0,
-        "radiusCm": 23.0,
-        "heightCm": 4.0,
+        "alongCm": 1128.0,
+        "acrossCm": 1175.0,
+        "radiusCm": 16.0,
+        "heightCm": 3.0,
         "leafCm": 0.0
       },
       "shelf.04": {
         "alongCm": 1271.0,
         "acrossCm": 1353.0,
-        "radiusCm": 37.0,
-        "heightCm": 11.0,
-        "leafCm": 103.0
+        "radiusCm": 31.0,
+        "heightCm": 8.0,
+        "leafCm": 81.0
       },
       "shelf.05": {
         "alongCm": 1386.0,
         "acrossCm": 1470.0,
-        "radiusCm": 57.0,
-        "heightCm": 11.0,
-        "leafCm": 182.0
+        "radiusCm": 48.0,
+        "heightCm": 9.0,
+        "leafCm": 154.0
       },
       "shelf.06": {
         "alongCm": 1401.0,
         "acrossCm": 1587.0,
-        "radiusCm": 37.0,
-        "heightCm": 7.0,
-        "leafCm": 133.0
+        "radiusCm": 33.0,
+        "heightCm": 6.0,
+        "leafCm": 126.0
       },
       "shelf.07": {
-        "alongCm": 1367.0,
-        "acrossCm": 1602.0,
-        "radiusCm": 23.0,
-        "heightCm": 4.0,
+        "alongCm": 1377.0,
+        "acrossCm": 1589.0,
+        "radiusCm": 17.0,
+        "heightCm": 3.0,
         "leafCm": 0.0
       },
       "shelf.08": {
-        "alongCm": 1337.0,
-        "acrossCm": 1598.0,
-        "radiusCm": 16.0,
-        "heightCm": 3.0,
+        "alongCm": 1364.0,
+        "acrossCm": 1578.0,
+        "radiusCm": 13.0,
+        "heightCm": 2.0,
         "leafCm": 0.0
       }
     },
@@ -1763,33 +1763,33 @@
       "ford.ember.nw": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
         "transform": {
-          "positionCm": [-133, -1694, -41],
-          "rotationDeg": [0, -166, 0],
-          "scale": [1.18, 1.06, 0.83]
+          "positionCm": [-197, -1707, -22],
+          "rotationDeg": [2.4, 96, -20.8],
+          "scale": [1.02, 0.81, 0.62]
         }
       },
       "ford.ember.se": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
         "transform": {
-          "positionCm": [-1675, -118, -49],
-          "rotationDeg": [0, -78, 0],
-          "scale": [1.22, 1.16, 0.88]
+          "positionCm": [-1786, -80, -71],
+          "rotationDeg": [-14.5, 157, -30.9],
+          "scale": [0.94, 0.93, 0.58]
         }
       },
       "ford.azure.se": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
         "transform": {
-          "positionCm": [133, 1694, -41],
-          "rotationDeg": [0, 14, 0],
-          "scale": [1.18, 1.06, 0.83]
+          "positionCm": [197, 1707, -22],
+          "rotationDeg": [2.4, -84, -20.8],
+          "scale": [1.02, 0.81, 0.62]
         }
       },
       "ford.azure.nw": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_HartsTongue.SM_HartsTongue",
         "transform": {
-          "positionCm": [1675, 118, -49],
-          "rotationDeg": [0, 102, 0],
-          "scale": [1.22, 1.16, 0.88]
+          "positionCm": [1786, 80, -71],
+          "rotationDeg": [-14.5, -23, -30.9],
+          "scale": [0.94, 0.93, 0.58]
         }
       },
       "inlet.ember.se.lip": {
