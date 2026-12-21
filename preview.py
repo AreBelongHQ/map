@@ -4,7 +4,8 @@
     python -I -B map/preview.py --check-homes path/to/observed.json
     python -I -B map/preview.py --check-camp-pairs
 
-Open ashlar.svg, crossing.svg, sides.svg, camps.svg, bases.svg and towers.svg in a browser. Hover markers for IDs and cm.
+Open ashlar.svg, crossing.svg, sides.svg, camps.svg, bases.svg, towers.svg and guardian.svg
+in a browser. Hover markers for IDs and cm.
 Use camp-homes.json as the reference for an observed spawn or return.
 The overview uses world scale. Camp details enlarge that same XY
 projection. The plate does not infer terrain, navigation, sight or lane paths.
@@ -811,6 +812,177 @@ def towers(doc):
     return "\n".join([*out, "</svg>", ""])
 
 
+def instance_point(component, local):
+    """Transform an instance pivot by its captured world component, including tilted parents."""
+    pitch, yaw, roll = component["rotationDeg"]
+    x, y, z = (a*b for a, b in zip(local, component["scale"]))
+    p, r = math.radians(pitch), math.radians(roll)
+    y, z = y*math.cos(r)+z*math.sin(r), z*math.cos(r)-y*math.sin(r)
+    x, z = x*math.cos(p)-z*math.sin(p), z*math.cos(p)+x*math.sin(p)
+    return world(component["positionCm"], yaw, (x, y, z))
+
+
+def guardian(doc, actors):
+    """Plot the Millrace survey in world XY. All markers refer to pivots."""
+    origin = doc["objects"]["river.guardian"]["transform"]["positionCm"]
+    cx, cy, zoom = 500, 590, .086
+    radius = 5000
+
+    def distance(p):
+        return math.dist(p[:2], origin[:2])
+
+    def xy(p):
+        return cx + (p[1]-origin[1])*zoom, cy - (p[0]-origin[0])*zoom
+
+    props = [(key, obj["transform"]["positionCm"], obj["asset"].split(".")[-1])
+             for key, obj in sorted(doc["environment"]["props"].items())
+             if distance(obj["transform"]["positionCm"]) <= radius]
+    height = 1180 + 36*max(0, len(props)-14)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1540" height="{height}" viewBox="0 0 1540 {height}" '
+           'font-family="Segoe UI, Arial, sans-serif" stroke-linecap="round" stroke-linejoin="round">',
+           '<title>Ember Coast • Guardian lair and Millrace</title>',
+           '<style>.spot {color:#f4f3e9} .halo {pointer-events:none} .spot:hover,.spot:focus {color:#ffd77e} '
+           '.spot:hover .halo,.spot:focus .halo {opacity:1}</style>',
+           '<defs>', SYMBOLS,
+           '<circle id="leaf" r="2.7" fill="currentColor"/>',
+           '<circle id="canopy" r="5" fill="#102b31" stroke="currentColor" stroke-width="2"/>',
+           '<rect id="rock" x="-3.7" y="-3.7" width="7.4" height="7.4" fill="currentColor" rx="1"/>',
+           '<path id="sluice" d="M-8 -5L3 -8L9 -2L7 6L-3 8L-9 2Z" fill="currentColor" stroke="#081621" stroke-width="2"/>',
+           '<path id="seam" d="M-8 0Q-4 -7 0 0T8 0" fill="none" stroke="currentColor" stroke-width="3"/>',
+           '<path id="spill" d="M0 -11L11 0L0 11L-11 0Z" fill="#0b202b" stroke="currentColor" stroke-width="3"/>',
+           '<g id="wheel" stroke="currentColor"><circle r="14" fill="#0b202b" stroke-width="3"/>'
+           '<path d="M-14 0H14M0 -14V14M-10 -10L10 10M10 -10L-10 10" stroke-width="1.8"/>'
+           '<circle r="4" fill="currentColor"/></g>',
+           '</defs>', f'<rect width="1540" height="{height}" fill="#0a151e"/>',
+           text(40, 40, "EMBER COAST    /    ASHLAR", 14, GOLD, 700, spacing=2),
+           text(39, 85, "Guardian lair", 36, weight=700),
+           text(1500, 50, f"REV. {doc['revision']:02}", 17, MUTED, 600, "end"),
+           text(1500, 86, "Millrace   /   Hover for IDs and world coordinates in cm.", 17, PAPER, 500, "end"),
+           '<rect x="40" y="125" width="920" height="930" rx="14" fill="#0f202c"/>',
+           f'<circle cx="{cx}" cy="{cy}" r="{zoom*radius}" fill="#10303a"/>',
+           text(68, 165, "+X up   /   +Y right", 16, weight=600),
+           text(68, 192, "10 m grid", 15, MUTED), text(932, 165, "50 m survey", 16, PAPER, 600, "end")]
+    for tick in range(-4, 5):
+        shift = tick*1000*zoom
+        span = math.sqrt((zoom*radius)**2 - shift**2)
+        ink = "#45636c" if not tick else "#1e424b"
+        out += [line(cx+shift, cy-span, cx+shift, cy+span, ink),
+                line(cx-span, cy+shift, cx+span, cy+shift, ink)]
+
+    # Captured component positions are already in world space. Only instances need composition.
+    colors = {"leaf": "#5fae91", "canopy": "#84d99d", "rock": "#8397a4", "sluice": "#efb779",
+              "seam": "#72e4fa", "wheel": GOLD, "spill": "#ffae8b", "tree": LEAF}
+    groups = {kind: [] for kind in colors}
+    sites = {}
+    for key, actor in sorted(actors.items()):
+        for c in actor["components"]:
+            mesh = c["mesh"].split(".")[-1]
+            if "instances" in c:
+                if mesh.startswith(("SM_FracturedOutcrop", "SM_BuriedSandstone", "Rock_", "SM_LaneBorderStones")):
+                    kind = "rock"
+                elif mesh in ("SM_HornbeamWhole", "SM_FirWhole"):
+                    kind = "canopy"
+                elif mesh in ("SM_RiverReeds_V6", "SM_BrookLily", "Grass", "Bush", "SM_ShieldFern",
+                              "SM_HartsTongue", "SM_IvoryMeadow", "SM_DenTussock", "SM_VergeMeadow"):
+                    kind = "leaf"
+                else:
+                    continue
+                for slot, t in sorted(c["instances"].items()):
+                    p = instance_point(c, t["positionCm"])
+                    if distance(p) <= radius:
+                        groups[kind].append((f"{key}.{c['name']}.{slot}   •   {mesh}", p))
+            elif distance(c["positionCm"]) <= radius:
+                kind = {"SM_ElderSpillway": "spill", "SM_MillwheelTimber": "wheel",
+                        "SM_CurrentSeams": "seam", "SM_SchistSluice_A": "sluice", "SM_SchistSluice_B": "sluice"}.get(mesh)
+                if kind:
+                    groups[kind].append((key+"   •   "+actor["label"], c["positionCm"]))
+                if mesh in ("SM_MillwheelTimber", "SM_ElderSpillway", "SM_SunkenSlate", "SM_BossBasin_V7"):
+                    sites[mesh] = (key, c["positionCm"])
+    for key, obj in sorted(doc["objects"].items()):
+        p = obj["transform"]["positionCm"]
+        if obj["script"] == "tree.break" and distance(p) <= radius:
+            groups["tree"].append((key, p))
+    for kind, items in groups.items():
+        for label, pos in items:
+            out.append(mark(kind, xy(pos), colors[kind], label, 1.35 if kind == "tree" else 1, pos))
+    out += [mark("guardian", (cx, cy), GOLD, "river.guardian", 1.25, origin),
+            text(cx, cy+52, "river.guardian", 17, PAPER, 650, "middle"),
+            line(72, 1010, 72+1000*zoom, 1010, PAPER, 3), text(170, 1016, "10 m", 16)]
+
+    def coords(p, y, color=PAPER):
+        for x, n in zip((1292, 1383, 1475), p):
+            out.append(text(x, y, f"{n:.1f}", 15, color, 550, "end"))
+
+    out += [f'<rect x="980" y="125" width="520" height="{height-250}" rx="14" fill="#102631"/>',
+            text(1004, 165, "World pivots", 22, weight=700),
+            text(1475, 165, "cm", 16, MUTED, 500, "end")]
+    for x, axis in zip((1292, 1383, 1475), "XYZ"):
+        out.append(text(x, 202, axis, 14, MUTED, 650, "end"))
+    out.append(text(1005, 234, "river.guardian", 17, GOLD, 650))
+    coords(origin, 234)
+    for i, (mesh, name) in enumerate((("SM_SunkenSlate", "Submerged shelf"), ("SM_BossBasin_V7", "Cobble basin"),
+                                      ("SM_MillwheelTimber", "Water wheel"), ("SM_ElderSpillway", "Broken spillway"))):
+        key, p = sites[mesh]
+        y = 267+33*i
+        out += [f'<g><title>{escape(key)}   •   {mesh}</title>', text(1005, y, name, 16, MUTED)]
+        coords(p, y)
+        out.append("</g>")
+    out += [line(1004, 393, 1476, 393), text(1004, 432, "Editable props", 21, weight=700),
+            text(1475, 432, len(props), 18, GOLD, 650, "end")]
+
+    # Keep the cross at the exact pivot. Move its numbered callout into free space.
+    busy = [xy(p) for _, p, _ in props]
+    busy += [xy(p) for kind in ("wheel", "spill", "sluice", "seam", "canopy", "tree") for _, p in groups[kind]]
+
+    def callout(x, y):
+        angle = math.atan2(y-cy, x-cx)
+        for r in (26, 43, 61, 80):
+            for j in range(12):
+                a = angle+j*math.pi/6
+                u, v = x+r*math.cos(a), y+r*math.sin(a)
+                if not 40 < math.hypot(u-cx, v-cy) < zoom*radius or (abs(u-cx) < 75 and 26 < v-cy < 70):
+                    continue
+                if all(math.hypot(u-s, v-t) >= 25 for s, t in busy):
+                    return u, v
+        return None
+
+    for i, (key, p, mesh) in enumerate(props, 1):
+        x, y = xy(p)
+        label = callout(x, y)
+        row = 442+36*i
+        coords_cm = ", ".join(f"{v:.2f}" for v in p)
+        title = f"{key}   •   {mesh}   •   {coords_cm} cm   •   {distance(p)/100:.2f} m from Guardian in XY"
+        short = key if len(key) <= 28 else key[:17]+"…"+key[-10:]
+        out += [f'<g class="spot" tabindex="0"><title>{escape(title)}</title>',
+                f'<rect x="994" y="{row-23}" width="493" height="34" fill="transparent"/>',
+                text(1025, row, i, 14, GOLD, 700, "end"), text(1036, row, short, 14, "currentColor", 600)]
+        coords(p, row, "currentColor")
+        if label:
+            u, v = label
+            busy.append(label)
+            out += [line(x, y, u, v, "currentColor", 1.3),
+                    f'<circle cx="{u:.2f}" cy="{v:.2f}" r="11" fill="currentColor"/>',
+                    text(u, v+4, i, 12 if i < 100 else 9, INK, 700, "middle")]
+        out += [f'<g transform="translate({x:.3f} {y:.3f})"><circle class="halo" r="16" opacity="0" '
+                'stroke="currentColor" stroke-width="2" fill="none"/>',
+                '<path d="M-5 0H5 M0 -5V5" stroke="#06141e" stroke-width="4.8"/>',
+                '<path d="M-5 0H5 M0 -5V5" stroke="currentColor" stroke-width="2.3"/></g></g>']
+
+    nearest = sorted((distance(c["positionCm"]), c["id"]) for c in doc["camps"])[:2]
+    out += [line(1004, height-213, 1476, height-213),
+            text(1004, height-183, "Closest camp anchors in XY", 15, MUTED, 600)]
+    for i, (cm, name) in enumerate(nearest):
+        out.append(text(1004+245*i, height-150, f"{name.title()}   {cm/100:.2f} m", 17, CAMP, 600))
+    for x, kind, label in ((51, "leaf", "Foliage"), (220, "canopy", "Tree art"), (388, "rock", "Rock"),
+                           (543, "tree", "Breakable tree"), (751, "sluice", "Sluice"), (905, "seam", "Seam"),
+                           (1065, "wheel", "Wheel"), (1228, "spill", "Spillway")):
+        out += [mark(kind, (x, height-80), colors[kind], size=1.6 if kind in ("leaf", "rock") else 1),
+                text(x+23, height-74, f"{label}   {len(groups[kind])}")]
+    out.append(text(40, height-30, "Crosses mark editable pivots. The survey edge only limits this view. "
+                    "Verify mesh extents, passability, vision and objective access in play.", 16, MUTED))
+    return "\n".join([*out, "</svg>", ""])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -850,7 +1022,7 @@ def main():
     actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
     images = {"ashlar": render(doc), "crossing": crossing(doc, actors),
               "sides": sides(doc, actors), "camps": clearings(doc, actors), "bases": bases(doc),
-              "towers": towers(doc)}
+              "towers": towers(doc), "guardian": guardian(doc, actors)}
     dest.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         path = dest / (name + ".svg")
