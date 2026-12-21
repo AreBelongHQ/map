@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 15,
+  "revision": 16,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1875,17 +1875,17 @@
       "inlet.azure.se.root": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_ShieldFern.SM_ShieldFern",
         "transform": {
-          "positionCm": [-1216, 2970, -178],
-          "rotationDeg": [0, -65, 0],
-          "scale": [1.26, 1.08, 0.47]
+          "positionCm": [-1563, 3514, -154],
+          "rotationDeg": [3, -19, -9],
+          "scale": [1.26, 1.08, 0.23]
         }
       },
       "inlet.ember.nw.root": {
         "asset": "/Game/AreBelongMOBA/UnderstoryV22/SM_ShieldFern.SM_ShieldFern",
         "transform": {
-          "positionCm": [1216, -2970, -178],
-          "rotationDeg": [0, 115, 0],
-          "scale": [1.26, 1.08, 0.47]
+          "positionCm": [1563, -3514, -154],
+          "rotationDeg": [3, 161, -9],
+          "scale": [1.26, 1.08, 0.23]
         }
       },
       "inlet.azure.se.root.fringe": {
