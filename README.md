@@ -92,6 +92,22 @@ python -I -B scenery.py --plan ../shelves.json --output ../shelves-review.json
 
 The comparison preserves actor IDs, component names and collision. Each `before` and `after` row contains the bindings and transform together. The plan includes package records for both states. Keep both files outside the checkout. The tool cannot inspect new mesh files. Verify the bytes and single material slot in Unreal before an engine trial.
 
+### Compare road and water finishes
+
+Create a version 4 proposal outside the checkout. Keep only the changed entries in `surfaces`. Each starts with the current [map override](#environment).
+
+```sh
+python -I -B scenery.py --surfaces --output ../finishes.json
+```
+
+Change `material` to a full `M_` asset key. Keep the surface name, actor, slot and capture identity intact. Existing materials follow the map's surface rules. To review new art privately, add the new folders to `packages` with their directory CIDs and file hashes. List any required textures as full `T_` keys in an optional `textures` array on the changed row. Textures may use separate folders. Every file in a proposed package needs a reference.
+
+```sh
+python -I -B scenery.py --plan ../finishes.json --output ../finishes-review.json
+```
+
+Compare `after` with `before`. Use `before` for rollback because the captured level can have an older default. The plan includes both sets of package records and lists any proposed texture dependencies separately from the map rows. This offline review leaves the map and its approved materials unchanged. Verify asset bytes, texture dependencies and the finish at gameplay zoom before coordinating adoption.
+
 ### Compare an instanced scenery replacement
 
 Use [scenery.py](scenery.py) to prepare a reversible art review outside the checkout. It reads the validated capture and selects nonempty hierarchical instance groups with collision off, a static mesh and a single material slot.

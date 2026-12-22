@@ -139,6 +139,11 @@ def replacement_template(folders):
     return dict(identity, actors=actor_rows(folders, registry, parts, binding), packages={})
 
 
+def surface_template():
+    identity, _, _, doc = sources()
+    return dict(identity, schemaVersion=4, surfaces=doc["environment"]["surfaces"], packages={})
+
+
 def extend(registry, packages):
     """Validate a scratch catalog, including transitive files such as textures."""
     check(type(packages) is dict, "packages must be an object")
@@ -188,18 +193,21 @@ def validate_header(recipe, identity, keys):
         check(type(recipe[key]) is type(expected) and recipe[key] == expected, "stale or invalid " + key)
 
 
+def referenced_packages(refs, registry, assets, proposed):
+    folders = {assets[ref]["package"] for ref in refs}
+    check(proposed.keys() <= folders, "unused package")
+    return {folder: registry["packages"][folder] for folder in sorted(folders)}
+
+
 def package_records(rows, registry, assets, proposed):
-    packages = {}
-    for row in rows.values():
-        for state in (row["before"], row["after"]):
-            for ref in (state["mesh"], state["material"]):
-                folder = assets[ref]["package"]
-                packages[folder] = registry["packages"][folder]
-    check(proposed.keys() <= packages.keys(), "unused package")
-    return packages
+    refs = (state[role] for row in rows.values() for state in (row["before"], row["after"])
+            for role in ("mesh", "material"))
+    return referenced_packages(refs, registry, assets, proposed)
 
 
 def plan(recipe):
+    if type(recipe) is dict and "surfaces" in recipe:
+        return surface_plan(recipe)
     if type(recipe) is dict and "actors" in recipe:
         if recipe.get("schemaVersion") == 3:
             return replacement_plan(recipe)
@@ -262,6 +270,62 @@ def replacement_plan(recipe):
     return dict(identity, actors=actors, packages=packages)
 
 
+def surface_plan(recipe):
+    identity, registry, _, doc = sources()
+    identity["schemaVersion"] = 4
+    validate_header(recipe, identity, ["surfaces", "packages"])
+    changes = recipe["surfaces"]
+    check(type(changes) is dict and changes, "expected one or more surfaces")
+    # Keep known bytes subject to the map's surface rules even under a new filename.
+    known = {}
+    for ref, asset in registry["assets"].items():
+        if "file" in asset:
+            known.setdefault(file_hash(registry, ref), []).append(ref)
+    assets = extend(registry, recipe["packages"])
+    env = doc["environment"]
+    current = env["surfaces"]
+    rows = {}
+    refs, materials, textures = set(), set(), set()
+    for label, change in changes.items():
+        check(label in current, "unknown surface")
+        check(type(change) is dict, label + " must be an object")
+        after = change.copy()
+        dependencies = after.pop("textures", [])
+        fields(after, "actor slot material", label)
+        before = current[label]  # The editable override can differ from the captured default.
+        check(after["actor"] == before["actor"] and type(after["slot"]) is int
+              and after["slot"] == before["slot"], label + " wrong actor or slot")
+        ref = after["material"]
+        check(isinstance(ref, str), "expected material name")
+        api["ref"](assets, ref, "M_", label)
+        sha = file_hash(registry, ref)
+        check(sha != file_hash(registry, before["material"]), "omit unchanged surfaces")
+        check(sha not in materials, "road and water require distinct materials")
+        materials.add(sha)
+        for original in known.get(sha, ()):
+            trial = dict(current, **{label: dict(after, material=original)})
+            api["environment"](doc["mapId"], dict(env, surfaces=trial), assets, doc["gates"])
+        rows[label] = dict(before=before, after=after)
+        refs.update((before["material"], ref))
+        check(type(dependencies) is list and all(isinstance(t, str) for t in dependencies)
+              and len(set(dependencies)) == len(dependencies), "expected unique texture names")
+        for texture in dependencies:
+            api["ref"](assets, texture, "T_", label)
+            sha = file_hash(registry, texture)
+            for original in known.get(sha, ()):
+                api["ref"](assets, original, "T_", label)
+            textures.add(sha)
+        if dependencies:
+            rows[label]["textures"] = dependencies
+            refs.update(dependencies)
+    check(materials.isdisjoint(textures), "material bytes reused as a texture")
+    packages = referenced_packages(refs, registry, assets, recipe["packages"])
+    for ref, asset in assets.items():
+        if asset.get("package") in recipe["packages"]:
+            check(ref in refs, "unused surface package file")
+    return dict(identity, surfaces=rows, packages=packages)
+
+
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     mode = args.add_mutually_exclusive_group(required=True)
@@ -270,6 +334,8 @@ def main():
                       help="prepare a world placement template for standalone scenery")
     mode.add_argument("--replace-actors", nargs="+", metavar="MESH_PACKAGE",
                       help="review mesh, material and world placement for single-slot scenery")
+    mode.add_argument("--surfaces", action="store_true",
+                      help="prepare a material review for the editable road and water surfaces")
     mode.add_argument("--plan", type=Path, metavar="RECIPE")
     args.add_argument("--output", type=Path, required=True, help="new JSON file outside this checkout")
     opts = args.parse_args()
@@ -279,6 +345,8 @@ def main():
         data = actor_template(opts.actors)
     elif opts.replace_actors:
         data = replacement_template(opts.replace_actors)
+    elif opts.surfaces:
+        data = surface_template()
     elif opts.template is not None:
         data = template(opts.template)
     else:
