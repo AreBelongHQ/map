@@ -126,6 +126,22 @@ python -I -B scenery.py --plan ../proposal.json --output ../comparison.json
 
 The plan includes original and proposed bindings, changed scales in both directions and both sets of package records. Map, scene, registry and instance digests use sorted, compact JSON. A new capture requires a fresh proposal. The tool neither fetches assets nor changes the game. Check actual asset bytes, material slots, terrain, shadows and visibility on both sides before coordinating an engine trial. Verify the original groups and every ordered transform before applying a plan or rolling it back.
 
+### Move individual scenery instances
+
+For placement only, select one or more eligible groups by their full `Actor.Component` IDs. This version 5 review keeps the component, collision, mesh and material fixed.
+
+```sh
+python -I -B scenery.py --instances Actor_12.HierarchicalInstancedStaticMesh Actor_42.HierarchicalInstancedStaticMesh --output ../placements.json
+```
+
+Keep only changed slots within each entry in `groups`. Drop empty groups and preserve the capture identity. Each slot such as `i00002` needs its complete **component-local** transform. Set `positionCm` and `scale` in XYZ order and `rotationDeg` in pitch, yaw, roll order. No two slots in a group may share a pivot.
+
+```sh
+python -I -B scenery.py --plan ../placements.json --output ../placements-review.json
+```
+
+The plan lists changed slots in `before.instances` and `after.instances`. Each `instancesSha256` covers the entire group in that state. For world placement, compose the local transform with the captured `componentTransform` once. Verify slot order and ground contact in the engine before adoption. Keep both files outside the checkout.
+
 ## Editing units
 
 World units are centimeters. X points up and Y points right on the overview. Rotations use pitch, yaw, roll in degrees. Scale is a three-axis visual value. Collision, selection and attack range are separate gameplay settings. The core origin is its capsule center above ground. The art sits at the capsule foot. Tower yaw offsets the lane-facing shell. Scale applies across all standing damage states. Changing the visual scale never resizes the collision body.

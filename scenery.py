@@ -144,6 +144,13 @@ def surface_template():
     return dict(identity, schemaVersion=4, surfaces=doc["environment"]["surfaces"], packages={})
 
 
+def instance_template(keys):
+    identity, _, parts = capture()
+    check(keys and len(set(keys)) == len(keys), "expected distinct group IDs")
+    check(all(k in parts for k in keys), "unknown or ineligible group")
+    return dict(identity, schemaVersion=5, groups={k: parts[k]["instances"] for k in keys})
+
+
 def extend(registry, packages):
     """Validate a scratch catalog, including transitive files such as textures."""
     check(type(packages) is dict, "packages must be an object")
@@ -206,6 +213,8 @@ def package_records(rows, registry, assets, proposed):
 
 
 def plan(recipe):
+    if type(recipe) is dict and recipe.get("schemaVersion") == 5:
+        return instance_plan(recipe)
     if type(recipe) is dict and "surfaces" in recipe:
         return surface_plan(recipe)
     if type(recipe) is dict and "actors" in recipe:
@@ -222,6 +231,39 @@ def plan(recipe):
         groups[key] = states(parts[key], change, assets)
     packages = package_records(groups, registry, assets, recipe["packages"])
     return dict(identity, packages=packages, groups=groups)
+
+
+def instance_plan(recipe):
+    source, registry, parts = capture()
+    identity = dict(source, schemaVersion=5)
+    validate_header(recipe, identity, ["groups"])
+    check(type(recipe["groups"]) is dict and recipe["groups"], "expected one or more groups")
+    groups, refs = {}, set()
+    for key, changes in recipe["groups"].items():
+        check(key in parts, "unknown or ineligible group")
+        check(type(changes) is dict and changes, "expected one or more instances")
+        part = parts[key]
+        original = part["instances"]
+        restore = {}
+        for slot, after in changes.items():
+            check(slot in original, "unknown instance")
+            label = key + "." + slot
+            fields(after, api["XYZ"], label)
+            api["transform"](after, label, baked=True)
+            check(after != original[slot], "omit unchanged instances")
+            restore[slot] = original[slot]
+        # Compare the final positions together so swapping two local pivots is valid.
+        updated = {**original, **changes}
+        check(len({tuple(t["positionCm"]) for t in updated.values()}) == len(original),
+              key + " duplicate instance position")
+        mesh, material = part["mesh"], part["materials"][0]
+        refs.update((mesh, material))
+        groups[key] = dict(mesh=mesh, material=material, componentTransform=placement(part),
+                           collision=part["collision"], count=len(original),
+                           before=dict(instances=restore, instancesSha256=digest(original)),
+                           after=dict(instances=changes, instancesSha256=digest(updated)))
+    packages = referenced_packages(refs, registry, registry["assets"], {})
+    return dict(identity, groups=groups, packages=packages)
 
 
 def actor_plan(recipe):
@@ -336,6 +378,8 @@ def main():
                       help="review mesh, material and world placement for single-slot scenery")
     mode.add_argument("--surfaces", action="store_true",
                       help="prepare a material review for the editable road and water surfaces")
+    mode.add_argument("--instances", nargs="+", metavar="ACTOR.COMPONENT",
+                      help="prepare local placement edits for individual scenery instances")
     mode.add_argument("--plan", type=Path, metavar="RECIPE")
     args.add_argument("--output", type=Path, required=True, help="new JSON file outside this checkout")
     opts = args.parse_args()
@@ -347,6 +391,8 @@ def main():
         data = replacement_template(opts.replace_actors)
     elif opts.surfaces:
         data = surface_template()
+    elif opts.instances:
+        data = instance_template(opts.instances)
     elif opts.template is not None:
         data = template(opts.template)
     else:
