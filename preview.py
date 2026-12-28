@@ -35,6 +35,8 @@ SCALE = .024
 TEAM = {"ember": "#ff9063", "azure": "#6ed5ff"}
 INK, PAPER, MUTED = "#0c1a24", "#f4f3e9", "#a1b8c2"
 LEAF, CAMP, GOLD = "#63c69e", "#d8adff", "#ffd77e"
+WATER, PEAK = "#54e4d4", "#ffde93"
+PEAK_RADIUS_CM = 140
 
 
 def project(pos):
@@ -147,6 +149,32 @@ def mark(icon, point, color, label="", size=1, position=None):
 
 def place(icon, pos, color, label, size=1):
     return mark(icon, project(pos), color, label, size, pos)
+
+
+def shallows(key, pos, xy, zoom):
+    """Symbolic ripples along the river, with a continuous lane through the center."""
+    x, y = xy(pos)
+    label = escape(f"{key} ford   •   Center XYZ {pos} cm")
+    return (f'<g class="ford" transform="translate({x:.3f} {y:.3f}) rotate(45) scale({zoom:.5f})">'
+            f'<title>{label}</title>'
+            '<path d="M-1750 -180Q-920 -880 0 -665T1750 -255Q1180 710 0 650T-1750 -180" '
+            'fill="#227d81" opacity=".75"/>'
+            '<path d="M-1370 -65Q-780 -580 0 -385T1320 -100Q920 410 0 355T-1370 -65" '
+            'fill="#39b8b0" opacity=".45"/>'
+            '<path d="M-1090 -150q210 -115 420 -30t355 -45 M320 185q195 -86 375 -30t385 -50" '
+            f'fill="none" stroke="{WATER}" stroke-width="32" stroke-linecap="round"/>'
+            f'<path class="passage" d="M0 -1320V1320" stroke="{WATER}" stroke-width="30"/>'
+            f'<circle r="64" fill="{INK}" stroke="{WATER}" stroke-width="28"/></g>')
+
+
+def peak(key, pos, xy, zoom):
+    """An enlarged summit symbol over a true-size circle at the ward position."""
+    x, y = xy(pos)
+    label = escape(f"{key}   •   Ward peak top XYZ {pos} cm   •   Radius {PEAK_RADIUS_CM} cm")
+    return (f'<g class="peak" transform="translate({x:.3f} {y:.3f})" tabindex="0" aria-label="{label}">'
+            f'<title>{label}</title><circle r="{PEAK_RADIUS_CM*zoom:.3f}" fill="#593a30" '
+            f'stroke="{PEAK}" stroke-width="1.5"/>'
+            f'<path d="M-8 4L0 -10L8 4H4L0 -3L-4 4Z" stroke="{INK}" fill="{PEAK}"/></g>')
 
 
 SYMBOLS = """ <g id="tree" stroke="#0a2526" stroke-width="1.2">
@@ -277,15 +305,22 @@ def arrival_detail(out, doc):
 
 
 def legend(out, doc):
+    fords = "riverCrossings" in doc["environment"]
     symbols = [("core", "Core", PAPER), ("start", "Protected start", PAPER),
                ("tower", "Tower", PAPER), ("seat", "Player seat", PAPER),
                ("melee", "Melee barracks", PAPER), ("ranged", "Ranged barracks", PAPER),
                ("gate", "Gate center", PAPER), ("tree", "Tree", LEAF),
                ("guardian", "Guardian", GOLD), ("prop", "Scenery prop", PAPER)]
     for i, (icon, label, color) in enumerate(symbols):
-        x, y = 1114 + 195 * (i % 2), 146 + 44 * (i // 2)
+        x, y = 1114 + 195 * (i % 2), 146 + (38 if fords else 44) * (i // 2)
         size = {"core": .72, "guardian": .73, "gate": 1.6, "seat": 1.9, "tree": 1.75}.get(icon, 1)
         out += [mark(icon, (x, y), color, size=size), text(x+23, y+6, label, 16)]
+    if fords:
+        out += ['<path d="M1101 335q6 -7 13 -1t13 -1M1101 341q6 -7 13 -1t13 -1" '
+                f'fill="none" stroke="{WATER}" stroke-width="2"/>',
+                text(1137, 342, "Shallow ford", 16),
+                f'<path d="M1301 340L1309 326L1317 340H1313L1309 333L1305 340Z" fill="{PEAK}"/>',
+                text(1332, 342, "Ward peak", 16)]
     out += [line(1096, 360, 1490, 360), text(1096, 396, "JUNGLE CAMPS", 14, CAMP, 700, spacing=2),
             mark("leader", (1103, 428), GOLD, size=1.8), text(1120, 434, "Leader", 16),
             mark("flank", (1213, 428), CAMP, size=1.8), text(1229, 434, "Flankers", 16),
@@ -317,7 +352,7 @@ def legend(out, doc):
             text(1096, 1023, "Axes in meters. Hover for exact centers.", 16, MUTED),
             text(1096, 1050, "Details are enlarged independently.", 16, MUTED),
             text(1096, 1077, "Icon sizes are symbolic.", 16, MUTED),
-            text(1096, 1104, "Terrain and paths are omitted.", 16, MUTED)]
+            text(1096, 1104, "Check terrain and routes in play." if fords else "Terrain and paths are omitted.", 16, MUTED)]
 
 
 def shop_at(doc, shops, position):
@@ -391,7 +426,7 @@ def shop_pass(doc, shops, start, end):
 
 
 def side_route(doc, lane):
-    """v47 bridge approaches, Ember to Azure. Omit collinear waypoints."""
+    """v47 river approaches, Ember to Azure. Omit collinear waypoints."""
     start, end = (doc["gates"][team + "." + lane]["centerCm"][:2] for team in ("ember", "azure"))
     c = max(map(abs, start))
     bends = [(-c, .62*c), (-1.075*c, .925*c), (-.925*c, 1.075*c), (-.62*c, c)]
@@ -551,9 +586,14 @@ def draw_shops(out, doc, shops):
 def render(doc, shops):
     out = [HEADER, "<title>AreBelong • " + escape(doc["mapId"].title()) + " placement study</title>"]
     board(out, doc)
+    env = doc["environment"]
+    for key, ford in sorted(env.get("riverCrossings", {}).items()):
+        out.append(shallows(key, ford["centerCm"], project, SCALE))
     draw_objects(out, doc)
     legend(out, doc)
     draw_shops(out, doc, shops)
+    for key, obj in sorted(env.get("wardPeaks", {}).items()):
+        out.append(peak(key, obj["positionCm"], project, SCALE))
     return "\n".join([*out, "</svg>", ""])
 
 
@@ -577,8 +617,14 @@ def river_props(env, actors, corners):
     for cm in range(-4000, 4001, 1000):
         x, y = xy((cm, cm))
         out += [line(x, 1060, x, 1596), line(57, y, 593, y)]
-    path = " ".join(f"{x:.2f},{y:.2f}" for x, y in map(xy, corners))
-    out.append(f'<polygon points="{path}" fill="#74675a" stroke="#f4d69f"/>')
+    if "riverCrossings" in env:
+        out.append(shallows("mid", env["riverCrossings"]["mid"]["centerCm"], xy, zoom))
+        for key, obj in sorted(env["wardPeaks"].items()):
+            if inside(obj["positionCm"]):
+                out.append(peak(key, obj["positionCm"], xy, zoom))
+    else:
+        path = " ".join(f"{x:.2f},{y:.2f}" for x, y in map(xy, corners))
+        out.append(f'<polygon points="{path}" fill="#74675a" stroke="#f4d69f"/>')
     for key, point in trees:
         if inside(point):
             x, y = xy(point)
@@ -634,7 +680,7 @@ def deck_gap(p, deck):
 def crossing(doc, actors):
     """Plan view of the four bank groups. Sizes show inputs, not traced geometry."""
     env = doc["environment"]
-    deck = actors["StaticMeshActor_16"]["components"][0]
+    ford = env.get("riverCrossings", {}).get("mid")
     cx, cy = 440, 472
     extent = max((b["alongCm"] + b["acrossCm"])/math.sqrt(2) + max(b["radiusCm"], b["leafCm"])
                  for b in env["riverBeds"].values())
@@ -648,11 +694,14 @@ def crossing(doc, actors):
         desc = escape(f"{label}   •   X {p[0]:.1f}   Y {p[1]:.1f} cm")
         return f'<g transform="translate({x:.2f} {y:.2f})"><title>{desc}</title>{symbol}</g>'
 
-    # Captured UE cube has 100 cm sides. The deck length follows its local X.
-    hx, hy = [50 * n for n in deck["scale"][:2]]
-    yaw = deck["rotationDeg"][1]
-    corners = [world(deck["positionCm"], yaw, (u, v, 0))
-               for u, v in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
+    corners = []
+    if not ford:
+        # Legacy maps use a captured UE cube with 100 cm sides.
+        deck = actors["StaticMeshActor_16"]["components"][0]
+        hx, hy = [50 * n for n in deck["scale"][:2]]
+        yaw = deck["rotationDeg"][1]
+        corners = [world(deck["positionCm"], yaw, (u, v, 0))
+                   for u, v in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
     field, height = river_props(env, actors, corners)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="{height}" viewBox="0 0 1300 {height}" '
            'font-family="Segoe UI, Arial, sans-serif" text-anchor="start">',
@@ -666,18 +715,24 @@ def crossing(doc, actors):
     for cm in range(-2000, 2001, 500):
         x, y = xy((cm, cm))
         out += [line(x, 104, x, 840), line(40, y, 840, y)]
-    path = " ".join(f"{x:.2f},{y:.2f}" for x, y in map(xy, corners))
-    out += [f'<polygon points="{path}" fill="#74675a" stroke="#f4d69f" stroke-width="2"/>',
-            '<path d="M150 762L395 517 M485 427L730 182" stroke="#f4d69f" stroke-dasharray="8 8" opacity=".6"/>',
-            text(115, 806, "EMBER", 18, TEAM["ember"], 700, "middle", 2),
-            text(765, 151, "AZURE", 18, TEAM["azure"], 700, "middle", 2),
-            text(cx, cy + 6, f"{2*hx/100:g} × {2*hy/100:g} m", 17, PAPER, 700, "middle")]
-    table = ['<style>:is(.shelf,.lantern) .link{opacity:0;pointer-events:none}'
-             ':is(.shelf,.lantern):is(:hover,:focus) .link{opacity:1}'
-             ':is(.shelf,.lantern):is(:hover,:focus) .row{fill:#224651;stroke:#ffd77e}'
-             ':is(.shelf,.lantern):focus{outline:none}'
-             'svg:has(:is(.shelf,.lantern):hover) :focus:not(:hover) .link{opacity:0}'
-             'svg:has(:is(.shelf,.lantern):hover) :focus:not(:hover) .row{fill:transparent;stroke:#a1b8c2}</style>',
+    if ford:
+        out += [shallows("mid", ford["centerCm"], xy, zoom),
+                f'<path d="M150 762L730 182" stroke="{WATER}" stroke-dasharray="8 8" opacity=".7"/>']
+    else:
+        path = " ".join(f"{x:.2f},{y:.2f}" for x, y in map(xy, corners))
+        out += [f'<polygon points="{path}" fill="#74675a" stroke="#f4d69f" stroke-width="2"/>',
+                '<path d="M150 762L395 517 M485 427L730 182" stroke="#f4d69f" stroke-dasharray="8 8" opacity=".6"/>']
+    out += [text(115, 806, "EMBER", 18, TEAM["ember"], 700, "middle", 2),
+            text(765, 151, "AZURE", 18, TEAM["azure"], 700, "middle", 2)]
+    if not ford:
+        out.append(text(cx, cy + 6, f"{2*hx/100:g} × {2*hy/100:g} m", 17, PAPER, 700, "middle"))
+    selector = ':is(.shelf,.summit)' if ford else ':is(.shelf,.lantern)'
+    table = [f'<style>{selector} .link' '{opacity:0;pointer-events:none}'
+             f'{selector}:is(:hover,:focus) .link' '{opacity:1}'
+             f'{selector}:is(:hover,:focus) .row' '{fill:#224651;stroke:#ffd77e}'
+             f'{selector}:focus' '{outline:none}'
+             f'svg:has({selector}:hover) :focus:not(:hover) .link' '{opacity:0}'
+             f'svg:has({selector}:hover) :focus:not(:hover) .row' '{fill:transparent;stroke:#a1b8c2}</style>',
              text(880, 36, "MIRRORED SHELVES    /    CM", 14, GOLD, 700, spacing=2)]
     columns = (905, 980, 1056, 1127, 1183, 1250)
     for x, label in zip(columns, ("ID", "Along", "Across", "Rock R", "Rise", "Leaf")):
@@ -690,8 +745,12 @@ def crossing(doc, actors):
         tint = "#ff8694" if leaves > 150 else LEAF if leaves else "#b2adbd"
         copies = [world((0, 0, 0), 45, (s*sign, t*side, 0))
                   for sign in (-1, 1) for side in (-1, 1)]
-        gap = min(deck_gap(p, deck) for p in copies) - r
-        detail = f"{key}    /    Minimum rock circle gap to deck    {gap:+.1f} cm"
+        if ford:
+            gap = min(math.dist(p[:2], ford["centerCm"][:2]) for p in copies) - r
+            detail = f"{key}    /    Nearest rock edge to ford center    {gap:+.1f} cm"
+        else:
+            gap = min(deck_gap(p, deck) for p in copies) - r
+            detail = f"{key}    /    Minimum rock circle gap to deck    {gap:+.1f} cm"
         tip = escape(f"{detail}. Rise {h:g} cm. Four input circles, before terrain sampling.")
         table += [f'<g class="shelf" tabindex="0" aria-label="{tip}"><title>{tip}</title>',
                   f'<rect class="row" x="872" y="{95+31*i}" width="390" height="30" rx="5" fill="transparent"/>']
@@ -711,11 +770,35 @@ def crossing(doc, actors):
                          'stroke="#ffd77e" stroke-width="3" fill="#563421" fill-opacity=".65"/>')
         table += [text(251, 880, detail, 16, GOLD, 600), '</g></g>']
     out.extend(blooms)
-    table += [line(880, 392, 1260, 392),
-              text(880, 420, "BRIDGE LANTERNS", 14, GOLD, 700, spacing=1.5),
-              text(880, 449, "ID", 15, MUTED, 600),
-              text(1034, 449, "Local yaw", 15, MUTED, 600, "end"),
-              text(1254, 449, "XYZ scale", 15, MUTED, 600, "end")]
+    table.append(line(880, 392, 1260, 392))
+    if ford:
+        table += [text(880, 420, "WARD PEAKS    /    TOP CENTER IN CM", 14, PEAK, 700, spacing=1.5),
+                  text(880, 449, "ID", 15, MUTED, 600)]
+        columns = (1080, 1170, 1254)
+        for x, axis in zip(columns, "XYZ"):
+            table.append(text(x, 449, axis, 15, MUTED, 600, "end"))
+        for i, (key, obj) in enumerate(sorted(env["wardPeaks"].items())):
+            pos = obj["positionCm"]
+            detail = f"{key}    /    Top XYZ {pos} cm    /    Radius {PEAK_RADIUS_CM} cm"
+            tip = escape(detail)
+            row = 478 + 31*i
+            table += [f'<g class="summit" tabindex="0" aria-label="{tip}"><title>{tip}</title>',
+                      f'<rect class="row" x="872" y="{row-22}" width="390" height="30" rx="5" fill="transparent"/>',
+                      text(880, row, key, 16, PEAK, 600)]
+            for x, value in zip(columns, pos):
+                table.append(text(x, row, f"{value:g}", 15, PAPER, 600, "end"))
+            table.append('<g class="link" aria-hidden="true">')
+            x, y = xy(pos)
+            if 40 <= x <= 840 and 104 <= y <= 840:
+                out.append(peak(key, pos, xy, zoom))
+                table.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{PEAK_RADIUS_CM*zoom+5:.2f}" '
+                             f'stroke="{PEAK}" stroke-width="3" fill="none"/>')
+            table += [text(251, 880, detail, 16, PEAK, 600), '</g></g>']
+    else:
+        table += [text(880, 420, "BRIDGE LANTERNS", 14, GOLD, 700, spacing=1.5),
+                  text(880, 449, "ID", 15, MUTED, 600),
+                  text(1034, 449, "Local yaw", 15, MUTED, 600, "end"),
+                  text(1254, 449, "XYZ scale", 15, MUTED, 600, "end")]
     for i, (key, obj) in enumerate(sorted(env["lanterns"].items())):
         base, tf = actors[obj["parent"]], obj["transform"]
         origin = base["positionCm"]
@@ -752,16 +835,19 @@ def crossing(doc, actors):
             text(880, 699, "Green rings show the leaf parameter.", 16, LEAF),
             text(880, 730, "Pink centers indicate flowers.", 16, "#ff8694"),
             text(880, 761, f"White crosses mark prop centers ({count}).", 16),
-            text(880, 792, "Gold edges trace the deck collider.", 16, GOLD),
-            text(880, 823, "Lantern dots mark world pivots.", 16, MUTED),
+            text(880, 792, "Turquoise marks the open ford." if ford else "Gold edges trace the deck collider.",
+                 16, WATER if ford else GOLD),
+            text(880, 823, "Gold chevrons mark ward peaks." if ford else "Lantern dots mark world pivots.",
+                 16, PEAK if ford else MUTED),
             line(40, 874, 40+500*zoom, 874, PAPER, 3), text(143, 880, "5 m", 15),
             text(40, 916, "X points up and Y points right. Hover for coordinates. Check terrain contact, visibility and pathfinding in Unreal.", 16, MUTED)]
     return "\n".join([*out, *field, "</svg>", ""])
 
 
 def sides(doc, actors, shops):
-    """Show both v47 side decks at the same scale, with north fixed to +X."""
+    """Show both v47 crossings at the same scale, with north fixed to +X."""
     zoom = .128
+    fords = doc["environment"].get("riverCrossings")
     access = shop_access(doc, shops)
     out = ['<title>Ember Coast • Side crossing placements</title>',
            '<style>.prop {color:#f4f3e9} .prop:hover,.prop:focus {color:#ffd77e} '
@@ -789,8 +875,12 @@ def sides(doc, actors, shops):
     }
     rows = 0
     for cx, suffix, name, key in ((396, 18, "Northwest", "shop.nw"), (1144, 17, "Southeast", "shop.se")):
-        deck = actors[f"StaticMeshActor_{suffix}"]["components"][0]
-        origin, yaw = deck["positionCm"], deck["rotationDeg"][1]
+        if fords:
+            region = key.split(".")[-1]
+            origin = fords[region]["centerCm"]
+        else:
+            deck = actors[f"StaticMeshActor_{suffix}"]["components"][0]
+            origin, yaw = deck["positionCm"], deck["rotationDeg"][1]
 
         def xy(p):
             return cx + zoom*(p[1]-origin[1]), 479 - zoom*(p[0]-origin[0])
@@ -807,16 +897,19 @@ def sides(doc, actors, shops):
         tx, ty = info["nearestTurnXYCm"]
         px, py = xy((tx, ty))
         out.append(f'<clipPath id="lane{suffix}"><rect x="{cx-356}" y="159" width="712" height="640"/></clipPath>')
-        hx, hy = [50 * n for n in deck["scale"][:2]]
-        corners = [xy(world(origin, yaw, (x, y, 0)))
-                   for x, y in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
-        path = " ".join(f"{x:.2f},{y:.2f}" for x, y in corners)
+        if fords:
+            out.append(shallows(region, origin, xy, zoom))
+        else:
+            hx, hy = [50 * n for n in deck["scale"][:2]]
+            corners = [xy(world(origin, yaw, (x, y, 0)))
+                       for x, y in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
+            path = " ".join(f"{x:.2f},{y:.2f}" for x, y in corners)
+            out.append(f'<polygon points="{path}" fill="#645e54" stroke="{GOLD}" stroke-width="2">'
+                       f'<title>StaticMeshActor_{suffix} • Deck collider</title></polygon>')
         width = 2 * zoom * access["waveHalfWidthCm"]
         fx, fy = xy(info["closestXYCm"])
         ex, ey = xy(info["entryXYCm"])
-        out += [f'<polygon points="{path}" fill="#645e54" stroke="{GOLD}" stroke-width="2">'
-                f'<title>StaticMeshActor_{suffix} • Deck collider</title></polygon>',
-                f'<g clip-path="url(#lane{suffix})">',
+        out += [f'<g clip-path="url(#lane{suffix})">',
                 f'<polyline class="wave" points="{route}" fill="none" stroke="{CAMP}" stroke-opacity=".15" '
                 f'stroke-linejoin="round" stroke-width="{width:.2f}" pointer-events="none"/>',
                 f'<polyline points="{route}" fill="none" stroke="{CAMP}" stroke-width="2" '
@@ -824,18 +917,26 @@ def sides(doc, actors, shops):
                 f'<path class="detour" d="M{fx:.2f} {fy:.2f}L{ex:.2f} {ey:.2f}" stroke="{GOLD}" stroke-width="3">'
                 f'<title>Off lane • {info["oneWayCm"]:.1f} cm to offer radius</title></path>',
                 f'<circle cx="{px:.2f}" cy="{py:.2f}" r="5" fill="{CAMP}">'
-                f'<title>Nearest turn • X {tx:g} Y {ty:g} cm</title></circle></g>',
-                f'<rect x="{cx-49}" y="464" width="98" height="30" rx="5" fill="#433f40"/>',
-                text(cx, 485, f"{hx/50:g} × {hy/50:g} m", 17, PAPER, 650, "middle")]
+                f'<title>Nearest turn • X {tx:g} Y {ty:g} cm</title></circle></g>']
+        if not fords:
+            out += [f'<rect x="{cx-49}" y="464" width="98" height="30" rx="5" fill="#433f40"/>',
+                    text(cx, 485, f"{hx/50:g} × {hy/50:g} m", 17, PAPER, 650, "middle")]
         shop = shops[key]
         beacon = doc["environment"]["props"][shop["anchor"]]["transform"]["positionCm"]
         u, v = xy(beacon)
-        dx, dy, _ = world((0, 0, 0), -yaw, [a-b for a, b in zip(beacon, origin)])
-        gap = math.hypot(max(0, abs(dx)-hx), max(0, abs(dy)-hy)) - shop["radiusCm"]
+        if fords:
+            gap = math.dist(beacon[:2], origin[:2]) - shop["radiusCm"]
+            target = "ford center"
+            measure = "Offer rim to ford center"
+        else:
+            dx, dy, _ = world((0, 0, 0), -yaw, [a-b for a, b in zip(beacon, origin)])
+            gap = math.hypot(max(0, abs(dx)-hx), max(0, abs(dy)-hy)) - shop["radiusCm"]
+            target = "deck edge"
+            measure = "Tidepost to deck edge"
         out += [f'<circle class="reach" cx="{u:.2f}" cy="{v:.2f}" r="{shop["radiusCm"]*zoom:.2f}" '
                 f'clip-path="url(#lane{suffix})" fill="none" stroke="{LEAF}" stroke-width="2" stroke-dasharray="6 4">'
-                f'<title>{key} • {gap:+.1f} cm to deck edge</title></circle>',
-                text(cx-336, 773, f"Tidepost to deck edge   {gap/100:+.2f} m", 15, LEAF, 650)]
+                f'<title>{key} • {gap:+.1f} cm to {target}</title></circle>',
+                text(cx-336, 773, f"{measure}   {gap/100:+.2f} m", 15, LEAF, 650)]
         tower = info["shorterOuter"]
         lead = (f"{tower.split('.')[0].title()} outer ahead by {info['leadSeconds']:.2f} s"
                 if tower else "Outer approaches tied")
@@ -875,10 +976,16 @@ def sides(doc, actors, shops):
                     marker, '<circle class="halo" r="13" fill="none" stroke="currentColor" stroke-width="2"/>',
                     glyphs[kind], '</g></g>']
         rows = max(rows, count)
+        if fords:
+            for peak_key, obj in sorted(doc["environment"]["wardPeaks"].items()):
+                x, y = xy(obj["positionCm"])
+                if abs(x-cx) <= 336 and abs(y-479) <= 300:
+                    out.append(peak(peak_key, obj["positionCm"], xy, zoom))
         out.append(text(cx+356, 139, f"{count} editable prop centers", 16, MUTED, 500, "end"))
     for x, key, label in ((46, "prop", "Editable prop"), (258, "reed", "Captured reed"), (480, "shelf", "Silver shelf")):
         out += [f'<g transform="translate({x} 858)">{glyphs[key]}</g>', text(x+16, 864, label)]
-    out += [line(690, 858, 740, 858, GOLD, 2), text(756, 864, "Deck collider"),
+    out += [line(690, 858, 740, 858, WATER if fords else GOLD, 2),
+            text(756, 864, "Shallow ford" if fords else "Deck collider"),
             f'<path d="M950 858h48" stroke="{LEAF}" stroke-width="2" stroke-dasharray="6 4"/>',
             text(1010, 864, "Tidepost reach"),
             f'<path d="M1180 858h48" stroke="{CAMP}" stroke-width="2" stroke-dasharray="8 5"/>',

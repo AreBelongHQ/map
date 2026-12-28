@@ -22,6 +22,8 @@ class ShelfTests(unittest.TestCase):
 
     def test_linked_rows(self):
         doc = json.loads((ROOT / "ashlar/map.json").read_bytes())
+        doc["environment"].pop("riverCrossings", None)
+        doc["environment"].pop("wardPeaks", None)
         actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
         shelves = doc["environment"]["riverBeds"]
         # Offset the deck so the four gaps differ. The nearest circle overlaps.

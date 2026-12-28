@@ -15,7 +15,19 @@ class BridgeLanternTests(unittest.TestCase):
     def setUp(self):
         self.doc = json.loads((ROOT / "ashlar/map.json").read_bytes())
         self.actors = json.loads((ROOT / "ashlar/scene.json").read_bytes())["actors"]
-        self.lamps = self.doc["environment"]["lanterns"]
+        # Supply a legacy fixture even when the current map uses fords.
+        env = self.doc["environment"]
+        env.pop("riverCrossings", None)
+        env.pop("wardPeaks", None)
+        self.lamps = env["lanterns"]
+        if not self.lamps:
+            for i in (114, 116, 118, 120):
+                self.lamps[f"bridge.{i}"] = {
+                    "parent": f"StaticMeshActor_{i}",
+                    "asset": "Ember" if i in (114, 118) else "Azure",
+                    "transform": {"positionCm": [22, 22, 108.335], "rotationDeg": [0, 0, 0],
+                                  "scale": [.64, .64, .81]},
+                }
 
     def rows(self):
         svg = ET.fromstring(crossing(self.doc, self.actors))

@@ -18,9 +18,9 @@ python -I -B preview.py ../map-preview
 
 Open the generated SVGs in a browser. Use a new output directory for repeat previews.
 
-- `ashlar.svg` shows the whole battlefield and camp formations.
-- `crossing.svg` shows the mid deck, parent-relative lanterns, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground and generates the actual silhouettes. The wider river view below the deck lists editable props within 40 m of center on each axis. Hover or focus a row to check its heading and the XY distance to the nearest captured canopy pivot. Use this spacing to plan camera checks. It does not measure visibility or collision.
-- `sides.svg` compares both outer bridges at the same scale. White crosses mark editable props. Hover over a cross or focus its row to locate the pivot. The two lists show mesh, yaw and visual scale along X, Y and Z. Hover for the full transform. Dots and squares mark captured reed and shelf centers.
+- `ashlar.svg` shows the whole battlefield, camp formations, three open fords and four ward peaks. Hover over a gold chevron to read the peak's top center and radius.
+- `crossing.svg` shows the mid ford, ward peak coordinates, prop centers and all four copies of each river shelf. Shelf circles represent input sizes. Unreal samples the ground and generates the actual silhouettes. The wider river view lists editable props within 40 m of center on each axis. Hover or focus a row to check its heading and the XY distance to the nearest captured canopy pivot. Use this spacing to plan camera checks. It does not measure visibility or collision.
+- `sides.svg` compares both outer fords at the same scale. The green readout shows the XY distance from the ford center to the nearest edge of the Tidepost offer circle. A negative value puts the center inside the circle. White crosses mark editable props. Hover over a cross or focus its row to locate the pivot. The two lists show mesh, yaw and visual scale along X, Y and Z. Hover for the full transform. Dots and squares mark captured reed and shelf centers.
 - `guardian.svg` shows the Millrace within 50 m of `river.guardian` in XY. Crosses mark editable prop pivots. Hover over a marker or focus its row to locate the prop. The survey includes captured wheel, sluice, stone and planting positions. Check mesh extents and access in play.
 - `camps.svg` aligns all four formations to face up. Compare selection circles and slot headings with the leash and nearby scenery. The camp members follow their parent transform. Nearby scenery stays in world coordinates.
 - `bases.svg` aligns both bases toward mid. Compare gate separation, seat spacing and distances between defenses using XY centers. Check each core against the midpoint between sanctuary and mid gate. Its circle shows collision independently of art scale. Hover over an opening for clearance on each side or the last column for outer tower coordinates.
@@ -228,7 +228,7 @@ This four-second pass crosses the northwest counter at 650 cm/s. The offer start
 
 Each entry in `windows` gives the shop, prices, first and last eligible times and duration in travel order. Zero duration means a single touch or a stationary sample in range. An empty list means no contact. Use the times to compare movement and visual cues. Actual routes, server updates and the player's ability to buy still need in-game checks.
 
-Run `python -I -B preview.py --shop-access` for both approaches as JSON. In `sides.svg`, the purple dashes follow the v47 bridge approaches between the authored gates. The shaded band carries the initial formation width along the route. Hover over the purple dot for the nearest turn. The short gold line starts at the closest point on the route, which can fall between turns, and ends at the offer radius (`entryXYCm`).
+Run `python -I -B preview.py --shop-access` for both approaches as JSON. In `sides.svg`, the purple dashes follow the v47 lane routes between the authored gates. The shaded band carries the initial formation width along the route. Hover over the purple dot for the nearest turn. The short gold line starts at the closest point on the route, which can fall between turns, and ends at the offer radius (`entryXYCm`).
 
 - **Spawn band gap** (`waveGapCm`) measures from the offer edge to the starting formation, 100 cm of lateral offset plus 65 cm of body radius. A negative gap means overlap. Moving creeps can spread farther even on a straight road.
 - **Off lane** measures from the closest centerline point to the offer edge. When the point is inside the radius, the detour is zero and `entryXYCm` equals that point. Times assume 650 cm/s. A return retraces the same segment.
@@ -276,11 +276,11 @@ In `environment.surfaces`, keep the actor and slot zero fixed. Choose a material
 
 The water package also contains older paving materials. Use the road package for paving, even when the material names match.
 
-Use `lanterns` for relative bridge fixtures and `riverBeds` for nine mirrored shore groups. Along and across use the midlane diagonal. The game samples the terrain for height.
+The three `environment.riverCrossings` entries (`mid`, `nw`, `se`) use `river.ford` and a `centerCm` in world coordinates. Leave `environment.lanterns` empty. Turquoise ripples mark shallow water. The line through each center shows an open approach. Its width is symbolic. Check the full crossing and both banks in play.
 
-Hover over a bridge lantern dot or use Tab to focus its row in `crossing.svg`. The gold ring marks the pivot. The readout shows its world coordinates and horizontal offset from its parent in centimeters. Yaw and scale are relative to the parent. The dot size stays fixed as the mesh changes.
+Each `environment.wardPeaks` entry uses `ward.peak`. Its `positionCm` gives the top center in XYZ, including elevation. A circle of radius 140 cm marks each position under the enlarged chevron. Hover or tab through the four peak rows on `crossing.svg` to compare values with the overview.
 
-In `crossing.svg`, hover over a shelf row or focus it with Tab to highlight its four rock circles. Rise is the height above the sampled ground. The number below the plan is the smallest horizontal gap from a rock circle to the rotated deck footprint. Positive means separated, zero means touching and negative means overlap. Use this to compare edits. The measurement excludes foliage, irregular stone edges and the waterline. Verify the actual silhouettes in play.
+Use `riverBeds` for nine mirrored shore groups. Along and across use the midlane diagonal. In `crossing.svg`, hover over a shelf row or focus it with Tab to highlight its four rock circles. Rise is the height above the sampled ground. The number below the plan gives the shortest XY distance from the mid ford center to a rock circle, negative inside the circle. The measurement excludes foliage, irregular stone edges and the waterline. Verify the actual silhouettes in play.
 
 Add decorative objects by key under `environment.props`. Props neither block movement nor grant vision. Omit `material` to keep the mesh finish, as in the fern below. Only `UnderstoryV22` meshes accept the optional `M_ForestUnderstory` override at slot zero. Keep the built-in finish on `BridgeLanternsV2` meshes to avoid leaf cutouts on the lanterns.
 
