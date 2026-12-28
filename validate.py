@@ -14,7 +14,7 @@ the camp. Keep 201 cm leader to flanker and 172 cm between flankers.
 Nonblocking scenery uses up to 256 named props. Use an UnderstoryV22 or
 BridgeLanternsV2 static mesh. Only UnderstoryV22 meshes accept a foliage
 material at slot zero. Prop centers stay inside ±18000 cm XY and ±2000 cm Z.
-Lantern offsets stay within ±500 cm per axis. Both support ±360 degrees
+Props support ±360 degrees
 and positive scales from 0.1 to 3.0.
 
 JSON checks cover bindings, CID format, spawn separation and fixed anchors.
@@ -351,7 +351,7 @@ def structures(name, doc, actors, assets):
 
 
 def environment(name, env, assets, gates):
-    fields(env, "surfaces lanterns riverBeds props", "environment")
+    fields(env, "surfaces lanterns riverCrossings wardPeaks riverBeds props", "environment")
     fields(env["surfaces"], "road water", "surfaces")
     for label, index, group in (("water", 192, "CalderaStonesV1796_03"),
                                 ("road", 0, "CalderaStrataV1841_03")):
@@ -366,18 +366,22 @@ def environment(name, env, assets, gates):
             check(assets[s["material"]]["file"] in ("M_BerylChannel.uasset", "M_Lagoon.uasset"),
                   "water needs M_BerylChannel or M_Lagoon")
 
-    lamps = env["lanterns"]
-    indices = (114, 116, 118, 120)
-    fields(lamps, {f"bridge.{i}" for i in indices}, "bridge lanterns")
-    for i in indices:
-        lamp = lamps[f"bridge.{i}"]
-        fields(lamp, "parent script asset transform", "lantern")
-        stem = "SM_EmberBridgeForge" if i in (114, 118) else "SM_AzureTideLantern"
-        check(lamp["asset"] == asset(assets, "BridgeLanternsV2", stem) and
-              lamp["parent"] == f"StaticMeshActor_{i}" and lamp["script"] == "bridge.lantern", "lantern binding")
-        t = lamp["transform"]
-        vector(transform(t, "lantern"), -500, 500, "lantern offset")
-        vector(t["scale"], .1, 3, "lantern scale")
+    # The positions of the retired slabs and the measured, open sections of
+    # riverbed are tied to the captured v47 terrain. A move requires a new survey.
+    fields(env["lanterns"], set(), "no bridge lanterns on open water")
+    for group, script, member, slots in (
+        ("riverCrossings", "river.ford", "centerCm",
+         {"mid": 0, "nw": 14500, "se": -14500}),
+        ("wardPeaks", "ward.peak", "positionCm",
+         {"mid.ember": -1250, "mid.azure": 1250, "outer.ember": -13000, "outer.azure": 13000}),
+    ):
+        fields(env[group], slots, group)
+        for key, x in slots.items():
+            site = env[group][key]
+            fields(site, {"script", member}, key)
+            vector(site[member], -16000, 16000, key)
+            z = 175 if script == "ward.peak" else 0
+            check(site["script"] == script and site[member] == [x, -x, z], key + " unverified river site")
 
     beds = env["riverBeds"]
     fields(beds, {f"shelf.{i:02}" for i in range(9)}, "river beds")

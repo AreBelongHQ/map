@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 31,
+  "revision": 32,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1652,47 +1652,17 @@
         "material": "/Game/AreBelongMOBA/CalderaStrataV1841_03/M_BasaltWay.M_BasaltWay"
       }
     },
-    "lanterns": {
-      "bridge.114": {
-        "parent": "StaticMeshActor_114",
-        "asset": "/Game/AreBelongMOBA/BridgeLanternsV2/SM_EmberBridgeForge.SM_EmberBridgeForge",
-        "script": "bridge.lantern",
-        "transform": {
-          "positionCm": [22, 22, 108.335],
-          "rotationDeg": [0, 0, 0],
-          "scale": [0.64, 0.64, 0.81]
-        }
-      },
-      "bridge.116": {
-        "parent": "StaticMeshActor_116",
-        "asset": "/Game/AreBelongMOBA/BridgeLanternsV2/SM_AzureTideLantern.SM_AzureTideLantern",
-        "script": "bridge.lantern",
-        "transform": {
-          "positionCm": [22, 22, 108.335],
-          "rotationDeg": [0, -95, 0],
-          "scale": [0.64, 0.64, 0.81]
-        }
-      },
-      "bridge.118": {
-        "parent": "StaticMeshActor_118",
-        "asset": "/Game/AreBelongMOBA/BridgeLanternsV2/SM_EmberBridgeForge.SM_EmberBridgeForge",
-        "script": "bridge.lantern",
-        "transform": {
-          "positionCm": [0, 0, 108.335],
-          "rotationDeg": [0, 0, 0],
-          "scale": [0.64, 0.64, 0.81]
-        }
-      },
-      "bridge.120": {
-        "parent": "StaticMeshActor_120",
-        "asset": "/Game/AreBelongMOBA/BridgeLanternsV2/SM_AzureTideLantern.SM_AzureTideLantern",
-        "script": "bridge.lantern",
-        "transform": {
-          "positionCm": [0, 0, 108.335],
-          "rotationDeg": [0, 95, 0],
-          "scale": [0.64, 0.64, 0.81]
-        }
-      }
+    "lanterns": {},
+    "riverCrossings": {
+      "mid": {"centerCm": [0, 0, 0], "script": "river.ford"},
+      "nw": {"centerCm": [14500, -14500, 0], "script": "river.ford"},
+      "se": {"centerCm": [-14500, 14500, 0], "script": "river.ford"}
+    },
+    "wardPeaks": {
+      "mid.ember": {"positionCm": [-1250, 1250, 175], "script": "ward.peak"},
+      "mid.azure": {"positionCm": [1250, -1250, 175], "script": "ward.peak"},
+      "outer.ember": {"positionCm": [-13000, 13000, 175], "script": "ward.peak"},
+      "outer.azure": {"positionCm": [13000, -13000, 175], "script": "ward.peak"}
     },
     "riverBeds": {
       "shelf.00": {
