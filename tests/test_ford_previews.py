@@ -57,8 +57,20 @@ class FordPreviews(unittest.TestCase):
             self.assertEqual([el.text for el in row.findall("{*}text")], [key, f"{x:g}", f"{y:g}", f"{z:g}"])
             self.assertEqual(row.get("aria-label"), row.findtext("{*}title"))
             self.assertIn("140 cm", row.get("aria-label"))
-        self.assertEqual(len(self.mid.findall(".//{*}g[@class='summit']/{*}g/{*}circle")), 2)
-        self.assertEqual(len(self.sides.findall(".//{*}g[@class='peak']")), 2)
+        # Off-lane markers belong on the overview, outside the close ford views.
+        for detail in (self.mid, self.sides):
+            self.assertFalse(detail.findall(".//{*}g[@class='peak']"))
+        self.assertFalse(self.mid.findall(".//{*}g[@class='summit']/{*}g/{*}circle"))
+
+    def test_jungle_shoulders(self):
+        peaks = self.env["wardPeaks"]
+        for slot in ("mid", "outer"):
+            x, y, z = peaks[slot + ".ember"]["positionCm"]
+            self.assertEqual(peaks[slot + ".azure"]["positionCm"], [-x, -y, z])
+            self.assertGreater(abs(x-y)/math.sqrt(2), 2000)
+            self.assertGreater(14500 - max(abs(x), abs(y)), 2000)
+            for camp in self.doc["camps"]:
+                self.assertGreater(math.dist((x, y), camp["positionCm"][:2]), camp["leashCm"] + 400)
 
     def test_shelves_use_distance_to_mid(self):
         rows = self.mid.findall(".//{*}g[@class='shelf']")

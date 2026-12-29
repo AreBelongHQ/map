@@ -371,17 +371,17 @@ def environment(name, env, assets, gates):
     fields(env["lanterns"], set(), "no bridge lanterns on open water")
     for group, script, member, slots in (
         ("riverCrossings", "river.ford", "centerCm",
-         {"mid": 0, "nw": 14500, "se": -14500}),
+         {"mid": [0, 0, 0], "nw": [14500, -14500, 0], "se": [-14500, 14500, 0]}),
         ("wardPeaks", "ward.peak", "positionCm",
-         {"mid.ember": -1250, "mid.azure": 1250, "outer.ember": -13000, "outer.azure": 13000}),
+         {"mid.ember": [-5250, -1800, 505], "mid.azure": [5250, 1800, 505],
+          "outer.ember": [1550, -9600, 456], "outer.azure": [-1550, 9600, 456]}),
     ):
         fields(env[group], slots, group)
-        for key, x in slots.items():
+        for key, expected in slots.items():
             site = env[group][key]
             fields(site, {"script", member}, key)
             vector(site[member], -16000, 16000, key)
-            z = 175 if script == "ward.peak" else 0
-            check(site["script"] == script and site[member] == [x, -x, z], key + " unverified river site")
+            check(site["script"] == script and site[member] == expected, key + " unverified terrain site")
 
     beds = env["riverBeds"]
     fields(beds, {f"shelf.{i:02}" for i in range(9)}, "river beds")

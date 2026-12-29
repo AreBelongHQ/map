@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "mapId": "ashlar",
-  "revision": 32,
+  "revision": 33,
   "level": "/Game/Maps/AreBelong_MOBA_ArtPass_v47",
   "scene": "scene.json",
   "catalog": "../assets.json",
@@ -1659,10 +1659,10 @@
       "se": {"centerCm": [-14500, 14500, 0], "script": "river.ford"}
     },
     "wardPeaks": {
-      "mid.ember": {"positionCm": [-1250, 1250, 175], "script": "ward.peak"},
-      "mid.azure": {"positionCm": [1250, -1250, 175], "script": "ward.peak"},
-      "outer.ember": {"positionCm": [-13000, 13000, 175], "script": "ward.peak"},
-      "outer.azure": {"positionCm": [13000, -13000, 175], "script": "ward.peak"}
+      "mid.ember": {"positionCm": [-5250, -1800, 505], "script": "ward.peak"},
+      "mid.azure": {"positionCm": [5250, 1800, 505], "script": "ward.peak"},
+      "outer.ember": {"positionCm": [1550, -9600, 456], "script": "ward.peak"},
+      "outer.azure": {"positionCm": [-1550, 9600, 456], "script": "ward.peak"}
     },
     "riverBeds": {
       "shelf.00": {

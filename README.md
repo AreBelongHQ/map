@@ -278,7 +278,7 @@ The water package also contains older paving materials. Use the road package for
 
 The three `environment.riverCrossings` entries (`mid`, `nw`, `se`) use `river.ford` and a `centerCm` in world coordinates. Leave `environment.lanterns` empty. Turquoise ripples mark shallow water. The line through each center shows an open approach. Its width is symbolic. Check the full crossing and both banks in play.
 
-Each `environment.wardPeaks` entry uses `ward.peak`. Its `positionCm` gives the top center in XYZ, including elevation. A circle of radius 140 cm marks each position under the enlarged chevron. Hover or tab through the four peak rows on `crossing.svg` to compare values with the overview.
+Each `environment.wardPeaks` entry uses `ward.peak`. Its `positionCm` gives the top center in XYZ, including elevation. On the overview, a circle of radius 140 cm marks each position under the enlarged chevron. The mid pair watches the Moss and Shale approaches. The outer pair covers the Cinder and Heather trails. All four are outside the close views of the fords. Hover or tab through the four peak rows on `crossing.svg` to compare values with the overview.
 
 Use `riverBeds` for nine mirrored shore groups. Along and across use the midlane diagonal. In `crossing.svg`, hover over a shelf row or focus it with Tab to highlight its four rock circles. Rise is the height above the sampled ground. The number below the plan gives the shortest XY distance from the mid ford center to a rock circle, negative inside the circle. The measurement excludes foliage, irregular stone edges and the waterline. Verify the actual silhouettes in play.
 
